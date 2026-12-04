@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  LANGZEIT_MINUTEN: ${{ inputs.minuten || '3' }}
+  LANGZEIT_MINUTEN: ${{ inputs.minuten || '30' }}
 
 jobs:
   bauen:

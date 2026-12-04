@@ -455,6 +455,13 @@ def dienst_laeuft():
     return "HitzeDienst" in t, "isForeground=true" in t
 
 
+def max_hz():
+    """Höchste Bildwiederholrate, die das Display kann (aus dumpsys display)."""
+    werte = [float(x) for z in sh("dumpsys display").splitlines() if "upportedModes" in z
+             for x in re.findall(r"fps=([\d.]+)", z)]
+    return max(werte) if werte else 60.0
+
+
 def setze_temp(grad):
     sh(f"dumpsys battery set temp {round(grad * 10)}")
 
@@ -480,10 +487,17 @@ def test_leistung():
     texte = alle_texte(6)
     for erwartet, name in (("Energiesparmodus ist aus", "Check: Energiesparmodus aus erkannt"),
                            ("Lädt nicht", "Check: „lädt nicht“ erkannt"),
-                           ("Temperatur gut", "Check: Temperatur 33 °C = gut"),
-                           ("Hz", "Check: Bildschirm-Hz gemessen")):
+                           ("Temperatur gut", "Check: Temperatur 33 °C = gut")):
         treffer = [t for t in texte if erwartet in t]
         b.pruefe(bool(treffer), name, treffer[0] if treffer else "nicht gefunden")
+    b.pruefe(not any("Fortnite nicht gefunden" in t for t in texte), "Check: Fortnite wird als installiert erkannt")
+    # Die Hz-Zeile gibt es nur auf Handys mit mehr als 60 Hz (z. B. 120 Hz) – sonst gibt es nichts einzustellen.
+    hz_zeilen = [t for t in texte if re.search(r"\d+ Hz", t)]
+    if max_hz() > 65:
+        b.pruefe(bool(hz_zeilen), "Check: Bildschirm-Hz geprüft", hz_zeilen[0] if hz_zeilen else "nicht gefunden")
+    else:
+        b.pruefe(not hz_zeilen, "Check: Hz-Zeile auf einem reinen 60-Hz-Bildschirm richtig weggelassen",
+                 hz_zeilen[0] if hz_zeilen else "Emulator kann nur 60 Hz")
 
     # ---------------------------------------------------------------- Spiel starten
     ganz_nach_oben()
