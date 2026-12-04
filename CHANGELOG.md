@@ -15,6 +15,9 @@ Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 - **Nova Leistung Web** (`handy-leistung/web/`): dieselbe Hilfe ohne Installation in Chrome (für Handys mit Family Link) –
   Leistungs-Test statt Temperatur (kalt = 100 %, sinkt bei Hitze), Bildschirm-Hz, Akku, Checkliste.
   Unter https://schokoboss.github.io/ki-agent/leistung/.
+- **Nova Leistung Web: FPS-Test (wie Fortnite)** – 3D-Szene (WebGL, dieselben Shader wie die Test-Attrappe) auf den
+  Stufen Niedrig/Mittel/Hoch/Episch, ca. 30 s; zeigt FPS und Ruckler je Stufe, empfiehlt die Grafik-Stufe für Fortnite
+  und erkennt Hitze-Drosselung im Vergleich zum letzten Test. Ohne Installation, auch mit Family Link.
 
 ## 25.11.2026
 - **Nova Lauf** (`handy-lauf/`): eigene Android-App, die in Roblox den Joystick nach vorne hält (wie W gedrückt

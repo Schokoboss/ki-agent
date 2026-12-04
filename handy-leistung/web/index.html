@@ -71,6 +71,26 @@
   .anim { position: relative; height: 6px; margin-top: 8px; }
   .anim span { position: absolute; top: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--akzent); left: 0; }
   a { color: var(--akzent); }
+  .tabelle { width: 100%; border-collapse: collapse; margin: 10px 0 6px; font-size: .95rem; }
+  .tabelle th { text-align: left; font-weight: 600; color: var(--leise); font-size: .82rem; padding: 4px 6px 4px 0; }
+  .tabelle td { padding: 8px 6px 8px 0; border-top: 1px solid var(--linie); }
+  .tabelle .zahl { text-align: right; white-space: nowrap; padding-right: 0; }
+  .tabelle th.zahl { padding-right: 0; }
+  .hinweis { background: var(--orange-bg); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+  .rat p { margin: 8px 0; }
+  /* Bühne für den FPS-Test: fast der ganze Bildschirm, wie im Spiel */
+  .buehne { position: fixed; inset: 0; z-index: 20; background: #0b0a10; color: #fff; }
+  .buehne canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .buehne-info { position: absolute; left: 0; right: 0; top: 0; font-weight: 600;
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 14px max(16px, env(safe-area-inset-left));
+    background: linear-gradient(rgba(0,0,0,.65), rgba(0,0,0,0)); }
+  .buehne-info .leise { color: #d9d4e4; font-weight: 400; }
+  .buehne-info .balken { background: rgba(255,255,255,.25); }
+  .buehne-info .balken > div { background: #b39ddb; }
+  .buehne-unten { position: absolute; left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom)); }
+  .buehne-unten button { background: rgba(20,18,28,.8); color: #fff; border: 1px solid rgba(255,255,255,.35); }
+  body.buehne-offen { overflow: hidden; }
   .versteckt { display: none !important; }
 </style>
 </head>
@@ -98,6 +118,38 @@
     <ul class="verlauf" id="verlauf"></ul>
     <div class="reihe"><button class="zweit versteckt" id="zuruecksetzen">Messungen löschen</button></div>
   </section>
+
+  <!-- FPS-Test (wie Fortnite) -->
+  <section class="karte" aria-labelledby="t-fps">
+    <h2 id="t-fps">FPS-Test (wie Fortnite)</h2>
+    <p class="leise">Eine 3D-Szene wie in einem Battle Royale – großes Gelände, viele Gebäude, 100 Spieler, Lichter,
+      Schatten – nacheinander auf den vier Grafik-Stufen <b>Niedrig, Mittel, Hoch, Episch</b>. Dauert ca. 30 Sekunden.
+      Das ist <b>nicht Fortnite selbst</b>: Der Test zeigt, wie stark der Grafikchip ist und welche Stufe er flüssig schafft.</p>
+    <div id="fps-ergebnis" class="versteckt">
+      <table class="tabelle">
+        <thead><tr><th>Grafik</th><th class="zahl">FPS</th><th class="zahl">Ruckler</th><th class="zahl versteckt" id="fps-vorher-kopf">vorher</th></tr></thead>
+        <tbody id="fps-tabelle"></tbody>
+      </table>
+      <div class="rat" id="fps-rat"></div>
+      <p class="leise" id="fps-zeit"></p>
+    </div>
+    <p class="hinweis versteckt" id="fps-meldung" role="status"></p>
+    <button id="fps-start">FPS-Test starten (ca. 30 Sekunden)</button>
+    <p class="leise">Tipp: Einmal kalt testen und gleich nach einer Runde Fortnite nochmal. Weniger FPS danach heißt:
+      Das Handy bremst wegen Hitze. Ruckler = Bilder, die länger als 25 ms brauchen. Chrome zeigt höchstens so viele FPS,
+      wie der Bildschirm Hz hat.</p>
+  </section>
+
+  <!-- Bühne für den FPS-Test -->
+  <div class="buehne versteckt" id="fps-buehne" aria-live="polite">
+    <canvas id="fps-canvas"></canvas>
+    <div class="buehne-info">
+      <div id="fps-info">FPS-Test</div>
+      <div class="leise">Nicht wegwechseln – sonst bricht der Test ab.</div>
+      <div class="balken" aria-hidden="true"><div id="fps-fortschritt"></div></div>
+    </div>
+    <div class="buehne-unten"><button id="fps-stopp">Abbrechen</button></div>
+  </div>
 
   <!-- Handy jetzt -->
   <section class="karte" aria-labelledby="t-handy">
@@ -201,6 +253,7 @@
   }
 
   async function messen() {
+    if (fpsLaeuft) return;
     const knopf = $('messen');
     knopf.disabled = true;
     knopf.textContent = 'Misst … nicht wegwechseln';
@@ -356,6 +409,630 @@
   }
   $('check-leer').addEventListener('click', () => { schreib('checks', []); zeigeCheckliste(); });
 
+  // ---------------------------------------------------------------- FPS-Test (wie Fortnite)
+  // 3D-Szene mit ähnlicher Arbeit wie ein Battle Royale: großes Gelände, viele Gebäude (je ein Draw-Call), 100 Spieler,
+  // Lichter pro Bildpunkt, Schattenkarte, Bloom/Vignette in einstellbarer 3D-Auflösung – auf vier Stufen wie in Fortnite.
+  const FPS_STUFEN = [
+    { id: 'niedrig', name: 'Niedrig', gelaende: 64, objekte: 150, lichter: 1, schatten: 0, nach: 0, aufl: 75 },
+    { id: 'mittel', name: 'Mittel', gelaende: 128, objekte: 400, lichter: 2, schatten: 0, nach: 1, aufl: 85 },
+    { id: 'hoch', name: 'Hoch', gelaende: 200, objekte: 900, lichter: 4, schatten: 512, nach: 1, aufl: 100 },
+    { id: 'episch', name: 'Episch', gelaende: 250, objekte: 1600, lichter: 8, schatten: 1024, nach: 2, aufl: 100 },
+  ];
+  const AUFWAERMEN = 1500, MESSDAUER = 5500;     // ms je Stufe
+  const WELT = 120, SPIELER = 100;
+  const HIMMEL = [0.62, 0.76, 0.92];
+  const SONNE = [0.4, 0.8, 0.3];
+  const hoeheBei = (x, z) => 6 * Math.sin(x * 0.05) * Math.cos(z * 0.04) + 3 * Math.sin(x * 0.13 + z * 0.07);
+  const zufall = s => () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+
+  const KOPF = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
+  const SZENE_VS = `uniform mat4 uMvp; uniform mat4 uModel; uniform mat4 uLichtMvp;
+attribute vec3 aPos; attribute vec3 aNormal;
+varying vec3 vWelt; varying vec3 vNormal; varying vec4 vLicht;
+void main() {
+  vec4 w = uModel * vec4(aPos, 1.0);
+  vWelt = w.xyz;
+  vNormal = (uModel * vec4(aNormal, 0.0)).xyz;
+  vLicht = uLichtMvp * w;
+  gl_Position = uMvp * vec4(aPos, 1.0);
+}`;
+  const SZENE_FS = KOPF + `uniform vec3 uFarbe; uniform vec3 uKamera; uniform int uLichter;
+uniform vec3 uLichtPos[8]; uniform vec3 uLichtFarbe[8]; uniform vec3 uSonne; uniform vec3 uHimmel;
+uniform sampler2D uSchatten; uniform float uSchattenAn; uniform float uSchattenTaps;
+varying vec3 vWelt; varying vec3 vNormal; varying vec4 vLicht;
+float tiefe(vec2 uv) {
+  return dot(texture2D(uSchatten, uv), vec4(1.0, 1.0/255.0, 1.0/65025.0, 1.0/16581375.0));
+}
+float schatten() {
+  if (uSchattenAn < 0.5) return 1.0;
+  vec3 p = vLicht.xyz / vLicht.w * 0.5 + 0.5;
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return 1.0;
+  float s = 0.0; float n = 0.0;
+  for (int i = 0; i < 4; i++) {
+    if (float(i) >= uSchattenTaps) break;
+    vec2 o = (vec2(mod(float(i), 2.0), floor(float(i) / 2.0)) - 0.5) * 0.002;
+    s += (p.z - 0.004 > tiefe(p.xy + o)) ? 0.4 : 1.0;
+    n += 1.0;
+  }
+  return s / max(n, 1.0);
+}
+void main() {
+  vec3 n = normalize(vNormal);
+  vec3 v = normalize(uKamera - vWelt);
+  float d = max(dot(n, normalize(uSonne)), 0.0) * schatten();
+  vec3 licht = vec3(0.34, 0.38, 0.45) + vec3(1.0, 0.95, 0.85) * 0.8 * d;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uLichter) break;
+    vec3 l = uLichtPos[i] - vWelt; float e = length(l); l /= max(e, 0.001);
+    float diff = max(dot(n, l), 0.0);
+    float spec = pow(max(dot(n, normalize(l + v)), 0.0), 32.0);
+    licht += uLichtFarbe[i] * (diff + spec) / (1.0 + 0.02 * e * e);
+  }
+  vec3 c = uFarbe * licht;
+  c = mix(c, uHimmel, clamp(length(uKamera - vWelt) / 180.0, 0.0, 1.0));
+  gl_FragColor = vec4(c, 1.0);
+}`;
+  const TIEFE_VS = `uniform mat4 uMvp; attribute vec3 aPos; varying float vTiefe;
+void main() { gl_Position = uMvp * vec4(aPos, 1.0); vTiefe = gl_Position.z / gl_Position.w * 0.5 + 0.5; }`;
+  const TIEFE_FS = KOPF + `varying float vTiefe;
+void main() {
+  vec4 e = fract(vTiefe * vec4(1.0, 255.0, 65025.0, 16581375.0));
+  e -= e.yzww * vec4(1.0/255.0, 1.0/255.0, 1.0/255.0, 0.0);
+  gl_FragColor = e;
+}`;
+  const POST_VS = `attribute vec2 aPos; varying vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+  const POST_FS = KOPF + `uniform sampler2D uBild; uniform vec2 uSchritt; uniform float uTaps; uniform float uVignette;
+varying vec2 vUv;
+void main() {
+  vec3 c = texture2D(uBild, vUv).rgb;
+  if (uTaps > 0.5) {
+    vec3 s = c; float n = 1.0;
+    for (int i = 1; i <= 4; i++) {
+      if (float(i) > uTaps) break;
+      vec2 o = uSchritt * float(i);
+      s += texture2D(uBild, vUv + o).rgb + texture2D(uBild, vUv - o).rgb;
+      n += 2.0;
+    }
+    c += max(s / n - 0.5, 0.0) * 0.6;
+  }
+  float r = length(vUv - 0.5);
+  c *= 1.0 - uVignette * r * r;
+  gl_FragColor = vec4(min(c, vec3(1.0)), 1.0);
+}`;
+
+  // 4×4-Matrizen (spaltenweise wie in OpenGL)
+  const M = {
+    neu() { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; },
+    mal(o, a, b) {
+      for (let c = 0; c < 4; c++) {
+        const b0 = b[c * 4], b1 = b[c * 4 + 1], b2 = b[c * 4 + 2], b3 = b[c * 4 + 3];
+        for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b0 + a[4 + r] * b1 + a[8 + r] * b2 + a[12 + r] * b3;
+      }
+      return o;
+    },
+    perspektive(o, fovy, asp, n, f) {
+      const t = 1 / Math.tan(fovy / 2);
+      o.fill(0); o[0] = t / asp; o[5] = t; o[10] = (f + n) / (n - f); o[11] = -1; o[14] = 2 * f * n / (n - f);
+      return o;
+    },
+    ortho(o, l, r, b, t, n, f) {
+      o.fill(0); o[0] = 2 / (r - l); o[5] = 2 / (t - b); o[10] = -2 / (f - n);
+      o[12] = -(r + l) / (r - l); o[13] = -(t + b) / (t - b); o[14] = -(f + n) / (f - n); o[15] = 1;
+      return o;
+    },
+    blick(o, ex, ey, ez, cx, cy, cz) {
+      let fx = cx - ex, fy = cy - ey, fz = cz - ez;
+      let l = Math.hypot(fx, fy, fz); fx /= l; fy /= l; fz /= l;
+      let sx = fy * 0 - fz * 1, sy = fz * 0 - fx * 0, sz = fx * 1 - fy * 0;     // f × (0,1,0)
+      l = Math.hypot(sx, sy, sz); sx /= l; sy /= l; sz /= l;
+      const ux = sy * fz - sz * fy, uy = sz * fx - sx * fz, uz = sx * fy - sy * fx;
+      o[0] = sx; o[1] = ux; o[2] = -fx; o[3] = 0;
+      o[4] = sy; o[5] = uy; o[6] = -fy; o[7] = 0;
+      o[8] = sz; o[9] = uz; o[10] = -fz; o[11] = 0;
+      o[12] = -(sx * ex + sy * ey + sz * ez); o[13] = -(ux * ex + uy * ey + uz * ez); o[14] = fx * ex + fy * ey + fz * ez; o[15] = 1;
+      return o;
+    },
+    /** Verschieben · um Y drehen · skalieren */
+    modell(o, x, y, z, dreh, sx, sy, sz) {
+      const c = Math.cos(dreh), s = Math.sin(dreh);
+      o[0] = c * sx; o[1] = 0; o[2] = -s * sx; o[3] = 0;
+      o[4] = 0; o[5] = sy; o[6] = 0; o[7] = 0;
+      o[8] = s * sz; o[9] = 0; o[10] = c * sz; o[11] = 0;
+      o[12] = x; o[13] = y; o[14] = z; o[15] = 1;
+      return o;
+    },
+  };
+
+  function programm(gl, vs, fs, attribute) {
+    const p = gl.createProgram();
+    for (const [typ, code] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(typ);
+      gl.shaderSource(s, code);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('Shader: ' + gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    attribute.forEach((a, i) => gl.bindAttribLocation(p, i, a));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('Programm: ' + gl.getProgramInfoLog(p));
+    const u = {};
+    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;
+    for (let i = 0; i < n; i++) {
+      const info = gl.getActiveUniform(p, i);
+      u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name);
+    }
+    return { p, u };
+  }
+
+  function puffer(gl, art, daten) {
+    const b = gl.createBuffer();
+    gl.bindBuffer(art, b);
+    gl.bufferData(art, daten, gl.STATIC_DRAW);
+    return b;
+  }
+
+  /** Framebuffer mit Farb-Textur (und Tiefenpuffer). */
+  function fbo(gl, w, h, mitTiefe, filter) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter || gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter || gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    let rb = null;
+    if (mitTiefe) {
+      rb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+    }
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (rb) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (st !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new Error('Framebuffer ' + w + '×' + h + ' geht nicht (0x' + st.toString(16) + ')');
+    return { fb, tex, rb, w, h };
+  }
+
+  function loescheFbo(gl, f) {
+    if (!f) return;
+    gl.deleteFramebuffer(f.fb); gl.deleteTexture(f.tex);
+    if (f.rb) gl.deleteRenderbuffer(f.rb);
+  }
+
+  /** Würfel 1×1×1 auf y = 0; je Ecke Position + Normale. */
+  function wuerfel() {
+    const seiten = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
+      [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]];
+    const ecken = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+    const v = new Float32Array(36 * 6);
+    let k = 0;
+    for (const [n, u, w] of seiten) {
+      for (const [a, b] of ecken) {
+        for (let i = 0; i < 3; i++) {
+          v[k + i] = 0.5 * (n[i] + a * u[i] + b * w[i]) + (i === 1 ? 0.5 : 0);
+          v[k + 3 + i] = n[i];
+        }
+        k += 6;
+      }
+    }
+    return v;
+  }
+
+  /** Was alle Stufen teilen: Shader, Würfel, Bildschirm-Rechteck, Sonne. */
+  function baueGemeinsam(gl) {
+    const g = {
+      szene: programm(gl, SZENE_VS, SZENE_FS, ['aPos', 'aNormal']),
+      tiefe: programm(gl, TIEFE_VS, TIEFE_FS, ['aPos']),
+      post: programm(gl, POST_VS, POST_FS, ['aPos']),
+      wuerfel: puffer(gl, gl.ARRAY_BUFFER, wuerfel()),
+      quad: puffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])),
+      leer: gl.createTexture(),
+      einheit: M.neu(), mvp: M.neu(), vp: M.neu(), proj: M.neu(), view: M.neu(), lichtVp: M.neu(),
+      lichtPos: new Float32Array(24),
+      lichtFarbe: new Float32Array([1, 0.75, 0.4, 0.4, 0.7, 1, 1, 0.5, 0.3, 0.6, 1, 0.6, 1, 0.9, 0.5, 0.5, 0.6, 1, 1, 0.6, 0.8, 0.7, 0.9, 1]),
+      kamera: new Float32Array(3),
+    };
+    gl.bindTexture(gl.TEXTURE_2D, g.leer);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+    const l = Math.hypot(...SONNE);
+    M.mal(g.lichtVp, M.ortho(M.neu(), -WELT - 10, WELT + 10, -WELT - 10, WELT + 10, 1, 500),
+      M.blick(M.neu(), SONNE[0] / l * 250, SONNE[1] / l * 250, SONNE[2] / l * 250, 0, 0, 0));
+    gl.disable(gl.DITHER);
+    return g;
+  }
+
+  function loescheGemeinsam(gl, g) {
+    for (const p of [g.szene, g.tiefe, g.post]) gl.deleteProgram(p.p);
+    gl.deleteBuffer(g.wuerfel); gl.deleteBuffer(g.quad); gl.deleteTexture(g.leer);
+  }
+
+  /** Gelände, Gebäude, Spieler und Framebuffer für eine Grafik-Stufe. */
+  function baueStufe(gl, st) {
+    const n = st.gelaende, schritt = 2 * WELT / (n - 1);
+    const v = new Float32Array(n * n * 6);
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const x = -WELT + i * schritt, z = -WELT + j * schritt;
+        const nx = -(hoeheBei(x + 0.5, z) - hoeheBei(x - 0.5, z)), nz = -(hoeheBei(x, z + 0.5) - hoeheBei(x, z - 0.5));
+        const l = Math.hypot(nx, 1, nz), k = (j * n + i) * 6;
+        v[k] = x; v[k + 1] = hoeheBei(x, z); v[k + 2] = z; v[k + 3] = nx / l; v[k + 4] = 1 / l; v[k + 5] = nz / l;
+      }
+    }
+    const idx = new Uint16Array((n - 1) * (n - 1) * 6);
+    let k = 0;
+    for (let j = 0; j < n - 1; j++) {
+      for (let i = 0; i < n - 1; i++) {
+        const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+        idx[k++] = a; idx[k++] = c; idx[k++] = b; idx[k++] = b; idx[k++] = c; idx[k++] = d;
+      }
+    }
+    const r = zufall(42);
+    const PALETTE = [[0.62, 0.62, 0.64], [0.78, 0.70, 0.56], [0.58, 0.42, 0.30], [0.40, 0.50, 0.68], [0.66, 0.34, 0.28], [0.85, 0.82, 0.74]];
+    const modelle = [], farben = [];
+    for (let i = 0; i < st.objekte; i++) {
+      // Gleich viele Objekte wie in der App, aber eine freie Schneise auf der Kamerabahn (Radius 70) –
+      // sonst fliegt die Kamera durch Hauswände.
+      let x, z;
+      do { x = (r() * 2 - 1) * (WELT - 5); z = (r() * 2 - 1) * (WELT - 5); } while (Math.abs(Math.hypot(x, z) - 70) < 7);
+      modelle.push(M.modell(new Float32Array(16), x, hoeheBei(x, z) - 0.5, z, r() * Math.PI / 2, 2 + r() * 5, 3 + r() * 14, 2 + r() * 5));
+      const p = PALETTE[Math.floor(r() * PALETTE.length)], hell = 0.8 + r() * 0.3;
+      farben.push([p[0] * hell, p[1] * hell, p[2] * hell]);
+    }
+    const sp = { x: new Float32Array(SPIELER), z: new Float32Array(SPIELER), vx: new Float32Array(SPIELER), vz: new Float32Array(SPIELER),
+      m: Array.from({ length: SPIELER }, () => new Float32Array(16)) };
+    for (let i = 0; i < SPIELER; i++) {
+      sp.x[i] = (r() * 2 - 1) * (WELT - 10); sp.z[i] = (r() * 2 - 1) * (WELT - 10);
+      sp.vx[i] = (r() * 2 - 1) * 6; sp.vz[i] = (r() * 2 - 1) * 6;
+    }
+    const B = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+    const fb = Math.max(1, Math.round(B * st.aufl / 100)), fh = Math.max(1, Math.round(H * st.aufl / 100));
+    return {
+      vbo: puffer(gl, gl.ARRAY_BUFFER, v), ibo: puffer(gl, gl.ELEMENT_ARRAY_BUFFER, idx), indizes: idx.length,
+      modelle, farben, sp,
+      szene: fbo(gl, fb, fh, true),
+      post: st.nach >= 2 ? fbo(gl, fb, fh, false) : null,
+      schatten: st.schatten ? fbo(gl, st.schatten, st.schatten, true, gl.NEAREST) : null,
+    };
+  }
+
+  function loescheStufe(gl, s) {
+    gl.deleteBuffer(s.vbo); gl.deleteBuffer(s.ibo);
+    loescheFbo(gl, s.szene); loescheFbo(gl, s.post); loescheFbo(gl, s.schatten);
+  }
+
+  /** 100 Spieler laufen herum und weichen einander aus (wie die Spiel-Logik einer Runde). */
+  function bewegeSpieler(sp, dt) {
+    for (let i = 0; i < SPIELER; i++) {
+      let ax = 0, az = 0;
+      for (let j = 0; j < SPIELER; j++) {
+        if (i === j) continue;
+        const dx = sp.x[i] - sp.x[j], dz = sp.z[i] - sp.z[j], d2 = dx * dx + dz * dz;
+        if (d2 < 9 && d2 > 0.0001) { ax += dx / d2; az += dz / d2; }
+      }
+      sp.vx[i] += ax * dt * 5; sp.vz[i] += az * dt * 5;
+      const v = Math.hypot(sp.vx[i], sp.vz[i]);
+      if (v > 8) { sp.vx[i] *= 8 / v; sp.vz[i] *= 8 / v; }
+      sp.x[i] += sp.vx[i] * dt; sp.z[i] += sp.vz[i] * dt;
+      if (sp.x[i] < -WELT + 5 || sp.x[i] > WELT - 5) sp.vx[i] = -sp.vx[i];
+      if (sp.z[i] < -WELT + 5 || sp.z[i] > WELT - 5) sp.vz[i] = -sp.vz[i];
+      M.modell(sp.m[i], sp.x[i], hoeheBei(sp.x[i], sp.z[i]), sp.z[i], 0, 0.8, 1.8, 0.8);
+    }
+  }
+
+  function bindeGelaende(gl, s) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, s.vbo);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibo);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+  }
+
+  function bindeWuerfel(gl, g) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.wuerfel);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+  }
+
+  /** Ein Bild: Schattenkarte → Szene in 3D-Auflösung → Nachbearbeitung auf den Bildschirm. */
+  function zeichneBild(gl, g, s, st, t, dt) {
+    bewegeSpieler(s.sp, dt);
+    const B = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+    const a = t * 0.08, cx = 70 * Math.cos(a), cz = 70 * Math.sin(a);
+    const lx = 70 * Math.cos(a + 0.25), lz = 70 * Math.sin(a + 0.25);
+    g.kamera[0] = cx; g.kamera[1] = hoeheBei(cx, cz) + 9; g.kamera[2] = cz;
+    M.blick(g.view, cx, g.kamera[1], cz, lx, hoeheBei(lx, lz) + 6, lz);
+    M.perspektive(g.proj, 65 * Math.PI / 180, B / H, 0.5, 300);
+    M.mal(g.vp, g.proj, g.view);
+    for (let i = 0; i < 8; i++) {
+      g.lichtPos[i * 3] = cx + 20 * Math.cos(t * 0.7 + i);
+      g.lichtPos[i * 3 + 1] = g.kamera[1] - 3 + 3 * Math.sin(t + i);
+      g.lichtPos[i * 3 + 2] = cz + 20 * Math.sin(t * 0.7 + i);
+    }
+
+    // 1) Schattenkarte aus Sicht der Sonne
+    if (s.schatten) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.schatten.fb);
+      gl.viewport(0, 0, s.schatten.w, s.schatten.h);
+      gl.clearColor(1, 1, 1, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.useProgram(g.tiefe.p);
+      gl.disableVertexAttribArray(1);
+      bindeGelaende(gl, s);
+      gl.uniformMatrix4fv(g.tiefe.u.uMvp, false, g.lichtVp);
+      gl.drawElements(gl.TRIANGLES, s.indizes, gl.UNSIGNED_SHORT, 0);
+      bindeWuerfel(gl, g);
+      for (const m of s.modelle) {
+        gl.uniformMatrix4fv(g.tiefe.u.uMvp, false, M.mal(g.mvp, g.lichtVp, m));
+        gl.drawArrays(gl.TRIANGLES, 0, 36);
+      }
+      for (const m of s.sp.m) {
+        gl.uniformMatrix4fv(g.tiefe.u.uMvp, false, M.mal(g.mvp, g.lichtVp, m));
+        gl.drawArrays(gl.TRIANGLES, 0, 36);
+      }
+    }
+
+    // 2) Szene in der 3D-Auflösung der Stufe
+    const u = g.szene.u;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.szene.fb);
+    gl.viewport(0, 0, s.szene.w, s.szene.h);
+    gl.clearColor(HIMMEL[0], HIMMEL[1], HIMMEL[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(g.szene.p);
+    gl.uniformMatrix4fv(u.uLichtMvp, false, g.lichtVp);
+    gl.uniform3fv(u.uKamera, g.kamera);
+    gl.uniform3f(u.uSonne, SONNE[0], SONNE[1], SONNE[2]);
+    gl.uniform3f(u.uHimmel, HIMMEL[0], HIMMEL[1], HIMMEL[2]);
+    gl.uniform1i(u.uLichter, st.lichter);
+    gl.uniform3fv(u.uLichtPos, g.lichtPos);
+    gl.uniform3fv(u.uLichtFarbe, g.lichtFarbe);
+    gl.uniform1f(u.uSchattenAn, s.schatten ? 1 : 0);
+    gl.uniform1f(u.uSchattenTaps, st.schatten >= 1024 ? 4 : 1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, s.schatten ? s.schatten.tex : g.leer);
+    gl.uniform1i(u.uSchatten, 1);
+    const zeichne = (m, f) => {
+      gl.uniformMatrix4fv(u.uMvp, false, M.mal(g.mvp, g.vp, m));
+      gl.uniformMatrix4fv(u.uModel, false, m);
+      gl.uniform3f(u.uFarbe, f[0], f[1], f[2]);
+    };
+    bindeGelaende(gl, s);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+    zeichne(g.einheit, [0.36, 0.56, 0.30]);
+    gl.drawElements(gl.TRIANGLES, s.indizes, gl.UNSIGNED_SHORT, 0);
+    bindeWuerfel(gl, g);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+    for (let i = 0; i < s.modelle.length; i++) {
+      zeichne(s.modelle[i], s.farben[i]);
+      gl.drawArrays(gl.TRIANGLES, 0, 36);
+    }
+    for (let i = 0; i < SPIELER; i++) {
+      zeichne(s.sp.m[i], i % 2 ? [0.95, 0.55, 0.20] : [0.25, 0.50, 0.95]);
+      gl.drawArrays(gl.TRIANGLES, 0, 36);
+    }
+
+    // 3) Nachbearbeitung und auf den Bildschirm
+    const pu = g.post.u;
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(g.post.p);
+    gl.disableVertexAttribArray(1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.quad);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(pu.uBild, 0);
+    if (s.post) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.post.fb);
+      gl.viewport(0, 0, s.post.w, s.post.h);
+      gl.bindTexture(gl.TEXTURE_2D, s.szene.tex);
+      gl.uniform2f(pu.uSchritt, 1.5 / s.szene.w, 0);
+      gl.uniform1f(pu.uTaps, 4);
+      gl.uniform1f(pu.uVignette, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, B, H);
+      gl.bindTexture(gl.TEXTURE_2D, s.post.tex);
+      gl.uniform2f(pu.uSchritt, 0, 1.5 / s.szene.h);
+      gl.uniform1f(pu.uTaps, 4);
+      gl.uniform1f(pu.uVignette, 0.7);
+    } else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, B, H);
+      gl.bindTexture(gl.TEXTURE_2D, s.szene.tex);
+      gl.uniform2f(pu.uSchritt, 1.5 / s.szene.w, 0);
+      gl.uniform1f(pu.uTaps, st.nach === 1 ? 2 : 0);
+      gl.uniform1f(pu.uVignette, st.nach === 1 ? 0.6 : 0);
+    }
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  /** Eine Stufe laufen lassen: erst aufwärmen, dann FPS und Ruckler (Bilder > 25 ms) zählen. */
+  function laufeStufe(gl, g, s, st, nr, abbruch) {
+    return new Promise(fertig => {
+      let start = 0, letzte = 0, messStart = 0, n = 0, ruck = 0, fensterStart = 0, fensterN = 0, fpsJetzt = 0, anzeige = 0, fertigGemeldet = false;
+      const ende = w => { if (fertigGemeldet) return; fertigGemeldet = true; clearInterval(wache); fertig(w); };
+      // Läuft der Tab im Hintergrund, kommen keine Bilder mehr – darum zusätzlich ein Wächter.
+      const wache = setInterval(() => { if (abbruch()) ende(null); }, 200);
+      const bild = t => {
+        if (fertigGemeldet) return;
+        if (abbruch()) { ende(null); return; }
+        if (!start) { start = t; letzte = t; fensterStart = t; }
+        const dt = Math.min(0.1, (t - letzte) / 1000);
+        if (t - start >= AUFWAERMEN) {
+          if (!messStart) messStart = t;
+          else { n++; if (t - letzte > 25) ruck++; }
+        }
+        letzte = t;
+        fensterN++;
+        if (t - fensterStart >= 500) { fpsJetzt = Math.round(fensterN * 1000 / (t - fensterStart)); fensterN = 0; fensterStart = t; }
+        zeichneBild(gl, g, s, st, (t - start) / 1000, dt);
+        if (t - anzeige > 250) {
+          anzeige = t;
+          $('fps-info').textContent = st.name + ' · Stufe ' + (nr + 1) + ' von 4 · ' + (fpsJetzt ? fpsJetzt + ' FPS' : 'startet …')
+            + (messStart ? '' : ' (aufwärmen)');
+          $('fps-fortschritt').style.width = Math.min(100, (nr + Math.min(1, (t - start) / (AUFWAERMEN + MESSDAUER))) / 4 * 100) + '%';
+        }
+        if (messStart && t - messStart >= MESSDAUER && n > 0) {
+          ende({ fps: Math.round(n * 1000 / (t - messStart) * 10) / 10, ruckler: Math.round(ruck * 100 / n) });
+          return;
+        }
+        requestAnimationFrame(bild);
+      };
+      requestAnimationFrame(bild);
+    });
+  }
+
+  const fpsKlasse = f => f >= 55 ? 'gut' : f >= 28 ? 'gelb' : 'rot';
+
+  function fpsRat(d, vorher) {
+    const ids = FPS_STUFEN.map(s => s.id);
+    const fps = id => (d.werte.find(w => w.stufe === id) || {}).fps || 0;
+    const name = id => FPS_STUFEN.find(s => s.id === id).name;
+    const hoechste = grenze => ids.slice().reverse().find(id => fps(id) >= grenze);
+    const tiefer = id => ids[Math.max(0, ids.indexOf(id) - 1)];
+    const saetze = [];
+    const s60 = hoechste(55), s30 = hoechste(28), s90 = hoechste(85);
+    if (s60) {
+      saetze.push(name(s60) + ' schafft hier noch rund 60 FPS. In Fortnite also ungefähr ' + name(s60)
+        + (s60 !== 'niedrig'
+          ? ' – oder zur Sicherheit eine Stufe tiefer (' + name(tiefer(s60)) + '), dann bleiben die FPS auch stabil, wenn das Handy warm wird.'
+          : '. Mehr ist nicht drin – die 3D-Auflösung etwas runter (z. B. 75 %) hilft zusätzlich.'));
+    } else if (s30) {
+      saetze.push('Für 60 FPS reicht es auf keiner Stufe, für rund 30 FPS auf ' + name(s30) + '. In Fortnite: '
+        + name(s30) + ' oder niedriger, FPS-Limit 30 und die 3D-Auflösung etwas runter (z. B. 75 %).');
+    } else {
+      saetze.push('Selbst auf Niedrig schafft der Grafikchip hier keine 30 FPS. In Fortnite: Niedrig und die 3D-Auflösung '
+        + 'runter – oder Fortnite über Xbox Cloud Gaming spielen (siehe unten).');
+    }
+    if (s90) saetze.push('Für 90 oder 120 FPS (nur mit 90/120-Hz-Bildschirm): höchstens ' + name(s90) + '.');
+    if (vorher && Array.isArray(vorher.werte) && vorher.werte.length) {
+      const schnitt = w => w.reduce((a, x) => a + (x.fps || 0), 0) / w.length;
+      const diff = schnitt(d.werte) / Math.max(0.1, schnitt(vorher.werte)) - 1;
+      if (diff <= -0.15) saetze.push(Math.round(-diff * 100) + ' % weniger FPS als beim letzten Test – das Handy ist warm und bremst. '
+        + 'Ein paar Minuten abkühlen lassen (Hülle ab, nicht laden), dann nochmal testen.');
+      else if (diff >= 0.15) saetze.push(Math.round(diff * 100) + ' % mehr FPS als beim letzten Test – da war das Handy wohl noch warm.');
+      else saetze.push('Ungefähr so viele FPS wie beim letzten Test – kein Bremsen wegen Hitze zu sehen.');
+    }
+    saetze.push('Wichtig: Das ist nicht Fortnite selbst. Fortnite kann etwas mehr oder weniger FPS schaffen – nimm die Stufen als Richtung.');
+    return saetze;
+  }
+
+  function zeigeFps(d, vorher) {
+    const vor = new Map(((vorher && vorher.werte) || []).map(w => [w.stufe, w]));
+    $('fps-vorher-kopf').classList.toggle('versteckt', !vor.size);
+    const tb = $('fps-tabelle');
+    tb.textContent = '';
+    for (const st of FPS_STUFEN) {
+      const w = d.werte.find(x => x.stufe === st.id);
+      if (!w) continue;
+      const tr = document.createElement('tr');
+      const zelle = (text, klasse) => { const td = document.createElement('td'); td.textContent = text; if (klasse) td.className = klasse; tr.append(td); };
+      zelle(st.name);
+      zelle(String(Math.round(w.fps)), 'zahl s-' + fpsKlasse(w.fps));
+      zelle(w.ruckler + ' %', 'zahl');
+      if (vor.size) zelle(vor.has(st.id) ? String(Math.round(vor.get(st.id).fps)) : '–', 'zahl');
+      tb.append(tr);
+    }
+    const rat = $('fps-rat');
+    rat.textContent = '';
+    for (const satz of fpsRat(d, vorher)) { const p = document.createElement('p'); p.textContent = satz; rat.append(p); }
+    $('fps-zeit').textContent = 'Gemessen: ' + uhrzeit(d.t) + (vor.size ? ' · „vorher“ = Test von ' + uhrzeit(vorher.t) : '');
+    $('fps-ergebnis').classList.remove('versteckt');
+    $('fps-start').textContent = 'FPS-Test nochmal (ca. 30 Sekunden)';
+  }
+
+  function fpsMeldung(text) {
+    $('fps-meldung').textContent = text;
+    $('fps-meldung').classList.toggle('versteckt', !text);
+  }
+
+  let fpsLaeuft = false;
+  async function fpsTest() {
+    if (fpsLaeuft || $('messen').disabled) return;
+    fpsLaeuft = true;
+    fpsMeldung('');
+    const knopf = $('fps-start');
+    knopf.disabled = true;
+    // Jedes Mal eine frische Zeichenfläche (die alte wird nach dem Test freigegeben).
+    const canvas = document.createElement('canvas');
+    canvas.id = 'fps-canvas';
+    $('fps-canvas').replaceWith(canvas);
+    $('fps-buehne').classList.remove('versteckt');
+    document.body.classList.add('buehne-offen');
+    $('fps-info').textContent = 'FPS-Test startet …';
+    $('fps-fortschritt').style.width = '0%';
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+
+    let abbruch = '', gl = null, g = null, s = null;
+    const weg = () => { if (document.hidden) abbruch = 'Test abgebrochen – bitte in Chrome bleiben, bis er fertig ist.'; };
+    const verloren = e => { e.preventDefault(); abbruch = abbruch || 'Der Grafikchip hat den Test abgebrochen. Bitte nochmal versuchen.'; };
+    const stopp = () => { abbruch = 'Test abgebrochen.'; };
+    document.addEventListener('visibilitychange', weg);
+    canvas.addEventListener('webglcontextlost', verloren);
+    $('fps-stopp').addEventListener('click', stopp);
+    const werte = [];
+    try {
+      gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+      if (!gl) throw new Error('kein WebGL');
+      g = baueGemeinsam(gl);
+      for (let i = 0; i < FPS_STUFEN.length && !abbruch; i++) {
+        const st = FPS_STUFEN[i];
+        $('fps-info').textContent = st.name + ' · Stufe ' + (i + 1) + ' von 4 · lädt …';
+        await pause(50);
+        if (abbruch) break;
+        s = baueStufe(gl, st);
+        const w = await laufeStufe(gl, g, s, st, i, () => abbruch);
+        loescheStufe(gl, s);
+        s = null;
+        if (w) werte.push({ stufe: st.id, fps: w.fps, ruckler: w.ruckler });
+      }
+    } catch (e) {
+      if (!abbruch) {
+        abbruch = e && e.message === 'kein WebGL'
+          ? 'Dieser Browser kann hier kein 3D (WebGL) – der FPS-Test geht leider nicht. In Chrome sollte es klappen; '
+            + 'sonst ist WebGL vielleicht in den Einstellungen ausgeschaltet.'
+          : 'Der 3D-Test ließ sich hier nicht ausführen (' + ((e && e.message) || e) + ').';
+      }
+    } finally {
+      try {
+        if (gl && !gl.isContextLost()) {
+          if (s) loescheStufe(gl, s);
+          if (g) loescheGemeinsam(gl, g);
+        }
+        const ext = gl && gl.getExtension('WEBGL_lose_context');
+        if (ext && !gl.isContextLost()) ext.loseContext();
+      } catch { /* aufräumen darf nie stören */ }
+      document.removeEventListener('visibilitychange', weg);
+      canvas.removeEventListener('webglcontextlost', verloren);
+      $('fps-stopp').removeEventListener('click', stopp);
+      $('fps-buehne').classList.add('versteckt');
+      document.body.classList.remove('buehne-offen');
+      knopf.disabled = false;
+      fpsLaeuft = false;
+    }
+    if (abbruch || werte.length < FPS_STUFEN.length) {
+      fpsMeldung(abbruch || 'Der Test wurde nicht fertig. Bitte nochmal versuchen.');
+      return;
+    }
+    const vorher = lies('fpsTest', null);
+    if (vorher) schreib('fpsTestVorher', vorher);
+    const neu = { t: Date.now(), werte };
+    schreib('fpsTest', neu);
+    zeigeFps(neu, vorher);
+    $('t-fps').scrollIntoView({ block: 'start' });
+  }
+  $('fps-start').addEventListener('click', fpsTest);
+
   // ---------------------------------------------------------------- Start
   zeigeCheckliste();
   zeigeVerlauf();
@@ -364,6 +1041,10 @@
     zeigeErgebnis(verlauf[verlauf.length - 1], lies('kalt', 1) || 1, false, true);
     $('messen').textContent = 'Nochmal messen';
   }
+  try {
+    const fpsLetzt = lies('fpsTest', null);
+    if (fpsLetzt && Array.isArray(fpsLetzt.werte) && fpsLetzt.werte.length) zeigeFps(fpsLetzt, lies('fpsTestVorher', null));
+  } catch { /* alte oder kaputte Daten – einfach nichts anzeigen */ }
   zeigeHz();
 })();
 </script>
