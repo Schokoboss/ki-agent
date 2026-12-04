@@ -5,7 +5,7 @@ name: Nova Leistung APK
 on:
   push:
     branches: [main, ccr-13af9ef8-cf8sk6]
-    paths: ['handy-leistung/**', '.github/workflows/handy-leistung-apk.yml']
+    paths: ['handy-leistung/**', '!handy-leistung/web/**', '.github/workflows/handy-leistung-apk.yml']
   workflow_dispatch:
 
 permissions:
