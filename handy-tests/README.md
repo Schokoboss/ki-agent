@@ -51,4 +51,6 @@ annimmt wie die Attrappe, zeigt erst ein Test am echten Handy. Echtes Fortnite l
 sperrt Emulatoren, braucht einen echten Grafikchip) – die FPS-Werte zeigen deshalb nur, ob **unsere Apps** ein Spiel
 bremsen, nicht wie viele FPS Fortnite auf dem Pixel schafft. Der Emulator rechnet die Grafik ohne Grafikchip
 (SwiftShader) – die FPS-Zahlen sind deshalb viel niedriger als auf einem Handy; aussagekräftig sind die Vergleiche
-(Niedrig gegen Episch, mit gegen ohne App).
+(Niedrig gegen Episch, mit gegen ohne App). Aus demselben Grund zählt beim CPU-Verbrauch nur die Rechenzeit der App selbst (Grenze 5 % eines
+Prozessorkerns): Das Zeichnen von Knopf und Pille (RenderThread/SwiftShader) macht auf dem Pixel die Grafikkarte, im
+Emulator der Prozessor – es steht getrennt im Bericht, zusammen mit den teuersten Threads.
