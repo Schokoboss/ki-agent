@@ -7,6 +7,8 @@ Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
   Android-15-Emulator mit Spiel-Attrappen (zählen jede Berührung), die Web-Version in Chromium mit Handy-Profil und
   künstlich gebremster CPU. Standard 10 min je Test, von Hand einstellbar. Die Attrappen zeichnen wie ein Spiel und
   messen FPS/Ruckler – so prüfen die Tests, ob Nova Lauf bzw. die Hitze-Anzeige ein Spiel bremsen (inkl. CPU-Verbrauch).
+  Die Attrappe rendert eine 3D-Szene mit Fortnite-ähnlicher Last und Grafik-Stufen Niedrig/Mittel/Hoch/Episch,
+  3D-Auflösung und FPS-Limit; der Test misst die FPS je Stufe und läuft lang auf „Hoch“.
 - **Nova Leistung** (`handy-leistung/`): Android-App für flüssigeres Zocken – Check vor dem Spielen (Energiesparen,
   Hitze, Laden, Bildschirm-Hz, Speicher, RAM), Live-Hitze mit Androids Drossel-Status, Fortnite/Roblox starten mit
   Hitze-Anzeige über dem Spiel und Bericht der letzten Runde. APK unter Releases → `nova-leistung`.

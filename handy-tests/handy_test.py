@@ -6,7 +6,7 @@
 
 Umgebung: APK_DIR (Standard: apks), LANGZEIT_MINUTEN (Standard: 10), ERGEBNIS (Standard: ergebnis).
 Statt der echten Spiele laufen Attrappen (handy-tests/spiel-attrappe) mit denselben Paketnamen,
-die jede Berührung mitzählen und wie ein Spiel ununterbrochen zeichnen (FPS-Messung). Der Bericht landet in ERGEBNIS/bericht.md, in der Job-Zusammenfassung
+die jede Berührung mitzählen und eine 3D-Szene mit Grafik-Stufen wie in Fortnite rendern (FPS-Messung). Der Bericht landet in ERGEBNIS/bericht.md, in der Job-Zusammenfassung
 und im Log.
 """
 import json
@@ -224,6 +224,7 @@ class Bericht:
         self.notizen = []
         self.tabelle = []
         self.kopf = []
+        self.abschnitte = []   # (titel, kopf, zeilen)
 
     def pruefe(self, ok, name, detail=""):
         ok = bool(ok)
@@ -244,6 +245,9 @@ class Bericht:
             z.append(f"- {'✅' if ok else '❌'} {name}" + (f" – {detail}" if detail else ""))
         if self.notizen:
             z += ["", "**Notizen**", ""] + [f"- {n}" for n in self.notizen]
+        for titel, kopf, zeilen in self.abschnitte:
+            z += ["", f"**{titel}**", "", "| " + " | ".join(kopf) + " |", "|" + "---|" * len(kopf)]
+            z += ["| " + " | ".join(str(c) for c in r) + " |" for r in zeilen]
         if self.tabelle:
             z += ["", "**Verlauf**", "", "| " + " | ".join(self.kopf) + " |", "|" + "---|" * len(self.kopf)]
             z += ["| " + " | ".join(str(c) for c in r) + " |" for r in self.tabelle]
@@ -322,30 +326,16 @@ def fps_text(f):
             f"95 % der Bilder ≤ {f['p95']} ms")
 
 
-def gfx_reset(paket):
-    sh(f"dumpsys gfxinfo {paket} reset")
-
-
-def gfx(paket):
-    """Androids eigene Bild-Statistik (dumpsys gfxinfo) als kurzer Text."""
-    t = sh(f"dumpsys gfxinfo {paket}")
-    werte = []
-    for rx in (r"Total frames rendered: (\d+)", r"Janky frames: \d+ \(([\d.]+)%\)", r"95th percentile: (\d+)ms"):
-        m = re.search(rx, t)
-        werte.append(m.group(1) if m else "?")
-    return f"{werte[0]} Bilder, {werte[1]} % ruckelig, 95 % ≤ {werte[2]} ms"
-
-
 def miss_fps(paket, sek, foto_alle=0):
-    """FPS des Spiels über `sek` Sekunden (ohne unsere App). foto_alle: so oft ein Bildschirmfoto wie im Test."""
-    gfx_reset(paket)
+    """FPS des Spiels über `sek` Sekunden (gemessen im Render-Thread der Attrappe).
+    foto_alle: so oft ein Bildschirmfoto wie später im Test, damit der Vergleich fair ist."""
     a = stats(paket)
     ende = time.time() + sek
     while time.time() < ende:
         warte(min(foto_alle or sek, max(0.5, ende - time.time())))
         if foto_alle and time.time() < ende:
             bildschirmfoto()
-    return fps_zwischen(a, stats(paket)), gfx(paket)
+    return fps_zwischen(a, stats(paket)), None
 
 
 def cpu_ticks(p):
@@ -421,10 +411,72 @@ def bedienungshilfe_an(b):
     return False
 
 
-def starte_attrappe(paket):
-    """Spiel-Attrappe (Roblox- oder Fortnite-Paket) starten."""
-    sh(f"am start -W -n {paket}/{SPIEL_ACTIVITY}", timeout=60)
+def starte_attrappe(paket, grafik=None, aufloesung=0, fps=0, neu=False):
+    """Spiel-Attrappe (Roblox- oder Fortnite-Paket) starten – optional mit Grafik-Einstellungen wie in Fortnite
+    (niedrig/mittel/hoch/episch, 3D-Auflösung in %, FPS-Limit). Die Attrappe merkt sie sich wie ein Spiel."""
+    extra = ""
+    if grafik:
+        extra = f" --es grafik {grafik} --ei aufloesung {aufloesung} --ei fps {fps}"
+    sh(f"am start {'-S ' if neu else ''}-W -n {paket}/{SPIEL_ACTIVITY}{extra}", timeout=90)
     warte(3)
+
+
+def szene_sichtbar():
+    """Anteil der Bildpunkte unterhalb des HUD-Streifens, die nicht leerer Hintergrund sind, und Zahl der Farbtöne."""
+    w, h, px = bildschirmfoto()
+    anders, farben, n = 0, set(), 0
+    for y in range(int(h * 0.3), h, 9):
+        for x in range(0, w, 9):
+            i = (y * w + x) * 4
+            rgb = (px[i], px[i + 1], px[i + 2])
+            n += 1
+            if rgb != HINTERGRUND:
+                anders += 1
+                farben.add((rgb[0] // 8, rgb[1] // 8, rgb[2] // 8))
+    return anders / max(1, n), len(farben)
+
+
+def grafik_vergleich(b, paket):
+    """Wie Fortnite: dieselbe Szene auf Niedrig, Mittel, Hoch und Episch – wie viele FPS schafft sie jeweils?"""
+    ergebnis = {}
+    zeilen = []
+    for stufe in ("niedrig", "mittel", "hoch", "episch"):
+        starte_attrappe(paket, grafik=stufe, neu=True)
+        warte(8)                                   # Laden + Aufwärmen
+        f, _ = miss_fps(paket, 30)
+        s = stats(paket) or {}
+        ergebnis[stufe] = (f, s)
+        zeilen.append([stufe.capitalize(), f"{s.get('aufloesung', '?')} %", s.get("drawCalls", "?"),
+                       f"{s.get('dreiecke', 0):,}".replace(",", "."), f"{f['fps']:.1f}" if f else "–",
+                       f"{f['ruckler']:.1f} %" if f else "–", f"{f['p95']} ms" if f else "–"])
+        print(f"Grafik {stufe}: {fps_text(f)} · {s.get('drawCalls')} Draw-Calls, {s.get('dreiecke')} Dreiecke, "
+              f"GL-Fehler: {s.get('glFehler')!r}", flush=True)
+        if stufe == "episch":
+            anteil, toene = szene_sichtbar()
+            b.pruefe(anteil > 0.6 and toene > 20, "3D-Szene ist auf dem Bildschirm zu sehen",
+                     f"{anteil * 100:.0f} % der Fläche bemalt, {toene} Farbtöne")
+            bild_speichern("spiel-episch")
+    b.abschnitte.append(("FPS je Grafik-Stufe (wie die Voreinstellungen in Fortnite)",
+                         ["Grafik", "3D-Auflösung", "Draw-Calls/Bild", "Dreiecke/Bild", "FPS", "Ruckler",
+                          "95 % der Bilder ≤"], zeilen))
+    fehler = {k: v[1].get("glFehler") for k, v in ergebnis.items() if v[1].get("glFehler") or not v[1].get("drawCalls")}
+    b.pruefe(not fehler, "3D-Szene läuft auf allen vier Grafik-Stufen ohne GL-Fehler",
+             "; ".join(f"{k}: {v or 'zeichnet nicht'}" for k, v in fehler.items()))
+    fn, fe = ergebnis["niedrig"][0], ergebnis["episch"][0]
+    b.pruefe(fn and fe and fn["fps"] > 1.2 * fe["fps"], "Grafik runterstellen bringt mehr FPS (Niedrig statt Episch)",
+             f"Niedrig {fn['fps']:.1f} FPS, Episch {fe['fps']:.1f} FPS (×{fn['fps'] / fe['fps']:.1f})"
+             if fn and fe else "nicht messbar")
+
+    # FPS-Limit wie im Spiel: 30 FPS einstellen
+    starte_attrappe(paket, grafik="niedrig", fps=30, neu=True)
+    warte(8)
+    f30, _ = miss_fps(paket, 25)
+    if fn and fn["fps"] > 33:
+        b.pruefe(f30 and 25 <= f30["fps"] <= 31.5, "FPS-Limit 30 wird eingehalten", fps_text(f30))
+    else:
+        b.notiz(f"FPS-Limit 30 nicht prüfbar – schon Niedrig schafft hier nur {fn['fps']:.1f} FPS" if fn
+                else "FPS-Limit nicht prüfbar")
+    return ergebnis
 
 
 def test_lauf():
@@ -449,7 +501,7 @@ def test_lauf():
 
     b.pruefe(bedienungshilfe_an(b), "Bedienungshilfe „Nova Lauf“ ist verbunden")
 
-    starte_attrappe(ROBLOX)
+    starte_attrappe(ROBLOX, grafik="mittel", neu=True)   # Roblox ist leichter als Fortnite → „Mittel“
     b.pruefe(vorne() == ROBLOX, "Roblox-Attrappe ist vorne", vorne())
     knopf = lauf_knopf(GRUEN)
     if knopf is None:
@@ -468,9 +520,13 @@ def test_lauf():
     # ---------------------------------------------------------------- FPS ohne Halten
     p_start = pid(LAUF)
     c0, t_c0 = cpu_ticks(p_start), time.time()
+    warte(5)
     ohne, ohne_gfx = miss_fps(ROBLOX, 45)
-    b.pruefe(ohne and ohne["fps"] > 10, "Spiel-Attrappe läuft (FPS messbar)", fps_text(ohne))
-    b.notiz(f"Spiel ohne Nova Lauf: {fps_text(ohne)}. Android (gfxinfo): {ohne_gfx}")
+    s = spiel_stats() or {}
+    b.pruefe(ohne and ohne["fps"] > 0 and not s.get("glFehler"), "Roblox-Attrappe rendert 3D (Grafik Mittel)",
+             f"{fps_text(ohne)}; {s.get('drawCalls')} Draw-Calls, {s.get('dreiecke')} Dreiecke pro Bild"
+             + (f"; GL-Fehler: {s.get('glFehler')}" if s.get("glFehler") else ""))
+    b.notiz(f"Spiel ohne Nova Lauf: {fps_text(ohne)}")
     c1 = cpu_ticks(p_start)
     if c0 is not None and c1 is not None:
         b.notiz(f"Nova Lauf im Leerlauf (Knopf sichtbar, nichts gedrückt): {(c1 - c0) / (time.time() - t_c0):.1f} % CPU")
@@ -488,7 +544,6 @@ def test_lauf():
 
     # ---------------------------------------------------------------- Langzeit
     pss_werte = [pss_kb(LAUF)]
-    gfx_reset(ROBLOX)
     s_start = s_vorher = spiel_stats()
     c_start = cpu_ticks(p_start)
     t0 = time.time()
@@ -513,7 +568,7 @@ def test_lauf():
     c_ende = cpu_ticks(p_start)
     cpu = (c_ende - c_start) / (time.time() - t0) if c_start is not None and c_ende is not None else None
     mit = fps_zwischen(s_start, s)
-    b.notiz(f"Spiel, während Nova Lauf {MINUTEN:g} min den Joystick hält: {fps_text(mit)}. Android (gfxinfo): {gfx(ROBLOX)}")
+    b.notiz(f"Spiel, während Nova Lauf {MINUTEN:g} min den Joystick hält: {fps_text(mit)}")
     vergleiche_fps(b, "Nova Lauf", ohne, mit, cpu)
     sek = (s.get("laufzeitMs", 0) - s.get("ersterDownMs", 0)) / 1000
     erwartet = 1 + int(sek // 120.5)
@@ -622,12 +677,14 @@ def test_leistung():
     sh("cmd thermalservice override-status 0")
 
     # ---------------------------------------------------------------- FPS des Spiels ohne Hitze-Anzeige
-    starte_attrappe(FORTNITE)
-    warte(3)
+    grafik_vergleich(b, FORTNITE)
+    # Für die lange Runde: „Hoch“ (wird gemerkt – Nova Leistung startet das Spiel später ganz normal).
+    starte_attrappe(FORTNITE, grafik="hoch", neu=True)
+    warte(8)
     foto_alle = max(20, MINUTEN * 60 / 40)
     ohne, ohne_gfx = miss_fps(FORTNITE, 45, foto_alle=foto_alle / 2)
-    b.pruefe(ohne and ohne["fps"] > 10, "Fortnite-Attrappe läuft (FPS messbar)", fps_text(ohne))
-    b.notiz(f"Spiel ohne Hitze-Anzeige: {fps_text(ohne)}. Android (gfxinfo): {ohne_gfx}")
+    b.pruefe(ohne and ohne["fps"] > 0, "Fortnite-Attrappe läuft auf „Hoch“ (FPS messbar)", fps_text(ohne))
+    b.notiz(f"Spiel ohne Hitze-Anzeige (Grafik Hoch): {fps_text(ohne)}")
 
     # ---------------------------------------------------------------- Check-Liste
     sh(f"am start -W -n {LEISTUNG}/.MainActivity", timeout=60)
@@ -667,7 +724,6 @@ def test_leistung():
     # 0–60 %: 33 → 47 °C, 60–70 %: 47 °C halten, 70–100 %: abkühlen auf 36 °C.
     # 15–25 %: Android meldet „Drosselung mittel“ (Thermal-Status MODERATE), obwohl der Akku noch kühl ist.
     p_start = pid(LEISTUNG)
-    gfx_reset(FORTNITE)
     s_start = s_vorher = stats(FORTNITE)
     c_start = cpu_ticks(p_start)
     t0 = time.time()
@@ -714,7 +770,7 @@ def test_leistung():
     c_ende = cpu_ticks(p_start)
     cpu = (c_ende - c_start) / (time.time() - t0) if c_start is not None and c_ende is not None else None
     mit = fps_zwischen(s_start, s_ende)
-    b.notiz(f"Spiel mit Hitze-Anzeige ({MINUTEN:g} min): {fps_text(mit)}. Android (gfxinfo): {gfx(FORTNITE)}")
+    b.notiz(f"Spiel mit Hitze-Anzeige ({MINUTEN:g} min, Grafik Hoch): {fps_text(mit)}")
     vergleiche_fps(b, "Hitze-Anzeige", ohne, mit, cpu)
     sh("cmd thermalservice reset")
     setze_temp(36)
