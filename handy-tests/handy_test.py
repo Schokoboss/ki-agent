@@ -390,6 +390,37 @@ def lauf_knopf(farbe, versuche=10):
     return None
 
 
+def gebunden():
+    """Ist der Bedienungshilfe-Dienst von Nova Lauf wirklich verbunden (nicht nur eingetragen)?"""
+    t = sh("dumpsys accessibility")
+    zeilen = [z for z in t.splitlines() if "Bound services" in z]
+    if not zeilen:                      # anderes Ausgabeformat: dann reicht der Eintrag
+        return LAUF in t
+    return any(LAUF in z or "Nova Lauf" in z or "LaufDienst" in z for z in zeilen)
+
+
+def bedienungshilfe_an(b):
+    """Bedienungshilfe einschalten. Direkt nach der Installation kennt Android den Dienst manchmal noch nicht –
+    dann aus- und wieder einschalten, bis er verbunden ist."""
+    dienst = f"{LAUF}/{LAUF}.LaufDienst"
+    for versuch in range(1, 4):
+        sh("settings put secure accessibility_enabled 0")
+        sh("settings delete secure enabled_accessibility_services")
+        warte(2)
+        sh(f"settings put secure enabled_accessibility_services {dienst}")
+        sh("settings put secure accessibility_enabled 1")
+        for _ in range(15):
+            warte(2)
+            if gebunden():
+                if versuch > 1:
+                    b.notiz(f"Bedienungshilfe erst beim {versuch}. Versuch verbunden")
+                return True
+        t = sh("dumpsys accessibility")
+        print("dumpsys accessibility (Auszug):", "\n".join(z for z in t.splitlines()
+              if "services" in z.lower() or LAUF in z)[:1500], flush=True)
+    return False
+
+
 def starte_attrappe(paket):
     """Spiel-Attrappe (Roblox- oder Fortnite-Paket) starten."""
     sh(f"am start -W -n {paket}/{SPIEL_ACTIVITY}", timeout=60)
@@ -416,14 +447,18 @@ def test_lauf():
     sh(f"cat /data/local/tmp/lauf.xml | run-as {LAUF} sh -c 'mkdir -p shared_prefs && cat > shared_prefs/lauf.xml'")
     b.pruefe('name="afk" value="2"' in lies_datei(LAUF, "shared_prefs/lauf.xml"), "Einstellungen gesetzt (AFK alle 2 min)")
 
-    sh(f"settings put secure enabled_accessibility_services {LAUF}/{LAUF}.LaufDienst")
-    sh("settings put secure accessibility_enabled 1")
-    warte(4)
-    b.pruefe(LAUF in sh("dumpsys accessibility"), "Bedienungshilfe „Nova Lauf“ ist aktiv")
+    b.pruefe(bedienungshilfe_an(b), "Bedienungshilfe „Nova Lauf“ ist verbunden")
 
     starte_attrappe(ROBLOX)
     b.pruefe(vorne() == ROBLOX, "Roblox-Attrappe ist vorne", vorne())
     knopf = lauf_knopf(GRUEN)
+    if knopf is None:
+        # Knopf fehlt: Dienst einmal neu verbinden und das Spiel neu öffnen.
+        b.notiz("Knopf beim ersten Öffnen nicht da – Bedienungshilfe neu verbunden")
+        sh("input keyevent KEYCODE_HOME")
+        bedienungshilfe_an(b)
+        starte_attrappe(ROBLOX)
+        knopf = lauf_knopf(GRUEN)
     bild_speichern("lauf-1-knopf")
     if not b.pruefe(knopf is not None, "Grüner W-Knopf erscheint über „Roblox“",
                     f"bei {knopf[0]},{knopf[1]}" if knopf else "nicht gefunden"):
