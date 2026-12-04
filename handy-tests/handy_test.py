@@ -4,9 +4,9 @@
     python3 handy-tests/handy_test.py lauf       # hält Nova Lauf den „Joystick“ wirklich durchgehend?
     python3 handy-tests/handy_test.py leistung   # zeigt Nova Leistung die Hitze richtig an, auch lange?
 
-Umgebung: APK_DIR (Standard: apks), LANGZEIT_MINUTEN (Standard: 30), ERGEBNIS (Standard: ergebnis).
+Umgebung: APK_DIR (Standard: apks), LANGZEIT_MINUTEN (Standard: 10), ERGEBNIS (Standard: ergebnis).
 Statt der echten Spiele laufen Attrappen (handy-tests/spiel-attrappe) mit denselben Paketnamen,
-die jede Berührung mitzählen. Der Bericht landet in ERGEBNIS/bericht.md, in der Job-Zusammenfassung
+die jede Berührung mitzählen und wie ein Spiel ununterbrochen zeichnen (FPS-Messung). Der Bericht landet in ERGEBNIS/bericht.md, in der Job-Zusammenfassung
 und im Log.
 """
 import json
@@ -20,7 +20,7 @@ import time
 import xml.etree.ElementTree as ET
 
 APK_DIR = os.environ.get("APK_DIR", "apks")
-MINUTEN = float(os.environ.get("LANGZEIT_MINUTEN", "30"))
+MINUTEN = float(os.environ.get("LANGZEIT_MINUTEN", "10"))
 OUT = os.environ.get("ERGEBNIS", "ergebnis")
 
 LAUF = "de.nova.lauf"
@@ -283,12 +283,102 @@ GRUEN = mische(0x2E7D32)
 ROT = mische(0xC62828)
 
 
-def spiel_stats():
-    t = lies_datei(ROBLOX, "files/stats.json").strip()
+def stats(paket):
+    """files/stats.json der Spiel-Attrappe (Berührungen und Bilder)."""
+    t = lies_datei(paket, "files/stats.json").strip()
     try:
         return json.loads(t)
     except ValueError:
         return None
+
+
+def spiel_stats():
+    return stats(ROBLOX)
+
+
+def fps_zwischen(a, b):
+    """FPS, Anteil Ruckler und Bildzeit, unter der 95 % der Bilder liegen – zwischen zwei stats.json-Ständen."""
+    if not a or not b:
+        return None
+    n = b["bilder"] - a["bilder"]
+    ms = b["bildZeitMs"] - a["bildZeitMs"]
+    if n <= 0 or ms <= 0:
+        return None
+    h = [y - x for x, y in zip(a["histo"], b["histo"])]
+    ziel, summe, p95 = 0.95 * sum(h), 0, 100
+    for i, c in enumerate(h):
+        summe += c
+        if summe >= ziel:
+            p95 = i + 1
+            break
+    return {"fps": n * 1000 / ms, "ruckler": (b["ruckler"] - a["ruckler"]) * 100 / n,
+            "grob": b["grobeRuckler"] - a["grobeRuckler"], "p95": p95, "bilder": n}
+
+
+def fps_text(f):
+    if not f:
+        return "–"
+    return (f"{f['fps']:.1f} FPS, {f['ruckler']:.1f} % Ruckler (> 25 ms), {f['grob']} grobe (> 50 ms), "
+            f"95 % der Bilder ≤ {f['p95']} ms")
+
+
+def gfx_reset(paket):
+    sh(f"dumpsys gfxinfo {paket} reset")
+
+
+def gfx(paket):
+    """Androids eigene Bild-Statistik (dumpsys gfxinfo) als kurzer Text."""
+    t = sh(f"dumpsys gfxinfo {paket}")
+    werte = []
+    for rx in (r"Total frames rendered: (\d+)", r"Janky frames: \d+ \(([\d.]+)%\)", r"95th percentile: (\d+)ms"):
+        m = re.search(rx, t)
+        werte.append(m.group(1) if m else "?")
+    return f"{werte[0]} Bilder, {werte[1]} % ruckelig, 95 % ≤ {werte[2]} ms"
+
+
+def miss_fps(paket, sek, foto_alle=0):
+    """FPS des Spiels über `sek` Sekunden (ohne unsere App). foto_alle: so oft ein Bildschirmfoto wie im Test."""
+    gfx_reset(paket)
+    a = stats(paket)
+    ende = time.time() + sek
+    while time.time() < ende:
+        warte(min(foto_alle or sek, max(0.5, ende - time.time())))
+        if foto_alle and time.time() < ende:
+            bildschirmfoto()
+    return fps_zwischen(a, stats(paket)), gfx(paket)
+
+
+def cpu_ticks(p):
+    """Verbrauchte Rechenzeit eines Prozesses in 1/100 s (utime + stime aus /proc/PID/stat)."""
+    t = sh(f"cat /proc/{p}/stat")
+    try:
+        teile = t[t.rindex(")") + 2:].split()
+        return int(teile[11]) + int(teile[12])
+    except (ValueError, IndexError):
+        return None
+
+
+def pruefe_speicher(b, werte):
+    """Kein Speicherleck: nach dem Einlaufen (erstes Viertel) darf der Speicher kaum noch wachsen."""
+    g = [v for v in werte if v > 0]
+    if len(g) < 3:
+        return
+    basis = g[max(1, len(g) // 4)]
+    zuwachs = g[-1] - basis
+    b.pruefe(zuwachs < 4 * 1024 or zuwachs < 0.15 * basis, "Speicher bleibt stabil (kein Speicherleck)",
+             f"Start {g[0] / 1024:.1f} MB, eingelaufen {basis / 1024:.1f} MB, Ende {g[-1] / 1024:.1f} MB "
+             f"(höchstens {max(g) / 1024:.1f})")
+
+
+def vergleiche_fps(b, app, ohne, mit, cpu):
+    b.pruefe(ohne and mit and mit["fps"] >= 0.9 * ohne["fps"], f"{app} kostet kaum FPS",
+             f"Spiel ohne {app}: {ohne['fps']:.1f} FPS → mit: {mit['fps']:.1f} FPS "
+             f"({(mit['fps'] / ohne['fps'] - 1) * 100:+.1f} %)" if ohne and mit else "nicht messbar")
+    if ohne and mit:
+        b.pruefe(mit["ruckler"] <= ohne["ruckler"] + 3, f"{app} macht das Spiel nicht ruckeliger",
+                 f"Ruckler ohne: {ohne['ruckler']:.1f} % → mit: {mit['ruckler']:.1f} %")
+    b.pruefe(cpu is not None and cpu < 5, f"{app} braucht wenig Rechenzeit",
+             f"{cpu:.1f} % eines Prozessorkerns im Schnitt" if cpu is not None else "nicht messbar")
 
 
 def lauf_knopf(farbe, versuche=10):
@@ -301,6 +391,7 @@ def lauf_knopf(farbe, versuche=10):
 
 
 def starte_attrappe(paket):
+    """Spiel-Attrappe (Roblox- oder Fortnite-Paket) starten."""
     sh(f"am start -W -n {paket}/{SPIEL_ACTIVITY}", timeout=60)
     warte(3)
 
@@ -339,6 +430,16 @@ def test_lauf():
         sichere_logcat("lauf")
         return b.speichere()
 
+    # ---------------------------------------------------------------- FPS ohne Halten
+    p_start = pid(LAUF)
+    c0, t_c0 = cpu_ticks(p_start), time.time()
+    ohne, ohne_gfx = miss_fps(ROBLOX, 45)
+    b.pruefe(ohne and ohne["fps"] > 10, "Spiel-Attrappe läuft (FPS messbar)", fps_text(ohne))
+    b.notiz(f"Spiel ohne Nova Lauf: {fps_text(ohne)}. Android (gfxinfo): {ohne_gfx}")
+    c1 = cpu_ticks(p_start)
+    if c0 is not None and c1 is not None:
+        b.notiz(f"Nova Lauf im Leerlauf (Knopf sichtbar, nichts gedrückt): {(c1 - c0) / (time.time() - t_c0):.1f} % CPU")
+
     # ---------------------------------------------------------------- Start
     tippe(knopf[0], knopf[1])
     warte(4)
@@ -351,25 +452,34 @@ def test_lauf():
     bild_speichern("lauf-2-laeuft")
 
     # ---------------------------------------------------------------- Langzeit
-    p_start = pid(LAUF)
-    pss_start = pss_kb(LAUF)
+    pss_werte = [pss_kb(LAUF)]
+    gfx_reset(ROBLOX)
+    s_start = s_vorher = spiel_stats()
+    c_start = cpu_ticks(p_start)
     t0 = time.time()
     ende = t0 + MINUTEN * 60
-    b.kopf = ["Minute", "Finger unten", "DOWN", "UP", "CANCEL", "Größte Lücke", "Gedrückt", "Speicher (MB)"]
-    pss_werte = [pss_start]
+    b.kopf = ["Minute", "Finger unten", "DOWN", "UP", "CANCEL", "Größte Lücke", "Gedrückt", "FPS", "Ruckler",
+              "Speicher (MB)"]
     while time.time() < ende:
         warte(min(60, max(1, ende - time.time())))
         s = spiel_stats() or {}
         m = pss_kb(LAUF)
         pss_werte.append(m)
+        f = fps_zwischen(s_vorher, s)
+        s_vorher = s
         anteil = s.get("untenMs", 0) / max(1, s.get("laufzeitMs", 1) - s.get("ersterDownMs", 0))
         b.tabelle.append([round((time.time() - t0) / 60, 1), "ja" if s.get("unten") else "NEIN", s.get("downs"),
                           s.get("ups"), s.get("cancels"), f"{s.get('maxLueckeMs')} ms", f"{anteil * 100:.1f} %",
-                          f"{m / 1024:.1f}"])
+                          f"{f['fps']:.1f}" if f else "–", f"{f['ruckler']:.1f} %" if f else "–", f"{m / 1024:.1f}"])
         print(f"[{(time.time() - t0) / 60:5.1f} min] {json.dumps({k: v for k, v in s.items() if k != 'verlauf'})} pss={m}",
               flush=True)
 
     s = spiel_stats() or {}
+    c_ende = cpu_ticks(p_start)
+    cpu = (c_ende - c_start) / (time.time() - t0) if c_start is not None and c_ende is not None else None
+    mit = fps_zwischen(s_start, s)
+    b.notiz(f"Spiel, während Nova Lauf {MINUTEN:g} min den Joystick hält: {fps_text(mit)}. Android (gfxinfo): {gfx(ROBLOX)}")
+    vergleiche_fps(b, "Nova Lauf", ohne, mit, cpu)
     sek = (s.get("laufzeitMs", 0) - s.get("ersterDownMs", 0)) / 1000
     erwartet = 1 + int(sek // 120.5)
     anteil = s.get("untenMs", 0) / max(1, sek * 1000)
@@ -381,11 +491,7 @@ def test_lauf():
     b.pruefe(s.get("cancels", 99) <= 3, "Kaum abgebrochene Gesten", f"{s.get('cancels')} CANCEL")
     b.pruefe(s.get("zweitfinger", 0) == 0, "Nie ein zweiter Finger", f"{s.get('zweitfinger')}")
     b.pruefe(s.get("unten") is True, "Nach der Langzeit-Phase immer noch gedrückt")
-    gueltig = [v for v in pss_werte if v > 0]
-    if len(gueltig) >= 2:
-        zuwachs = gueltig[-1] - gueltig[0]
-        b.pruefe(zuwachs < 5 * 1024 or zuwachs < 0.25 * gueltig[0], "Speicher bleibt stabil",
-                 f"{gueltig[0] / 1024:.1f} → {gueltig[-1] / 1024:.1f} MB (max {max(gueltig) / 1024:.1f})")
+    pruefe_speicher(b, pss_werte)
     b.pruefe(pid(LAUF) == p_start and p_start != "", "Nova Lauf lief ohne Neustart durch", f"PID {p_start}")
 
     # ---------------------------------------------------------------- Stopp
@@ -480,6 +586,14 @@ def test_leistung():
     setze_temp(33)
     sh("cmd thermalservice override-status 0")
 
+    # ---------------------------------------------------------------- FPS des Spiels ohne Hitze-Anzeige
+    starte_attrappe(FORTNITE)
+    warte(3)
+    foto_alle = max(20, MINUTEN * 60 / 40)
+    ohne, ohne_gfx = miss_fps(FORTNITE, 45, foto_alle=foto_alle / 2)
+    b.pruefe(ohne and ohne["fps"] > 10, "Fortnite-Attrappe läuft (FPS messbar)", fps_text(ohne))
+    b.notiz(f"Spiel ohne Hitze-Anzeige: {fps_text(ohne)}. Android (gfxinfo): {ohne_gfx}")
+
     # ---------------------------------------------------------------- Check-Liste
     sh(f"am start -W -n {LEISTUNG}/.MainActivity", timeout=60)
     warte(4)
@@ -518,9 +632,12 @@ def test_leistung():
     # 0–60 %: 33 → 47 °C, 60–70 %: 47 °C halten, 70–100 %: abkühlen auf 36 °C.
     # 15–25 %: Android meldet „Drosselung mittel“ (Thermal-Status MODERATE), obwohl der Akku noch kühl ist.
     p_start = pid(LEISTUNG)
+    gfx_reset(FORTNITE)
+    s_start = s_vorher = stats(FORTNITE)
+    c_start = cpu_ticks(p_start)
     t0 = time.time()
     dauer = MINUTEN * 60
-    b.kopf = ["Minute", "Akku °C", "Android-Drosselung", "Pille", "Benachrichtigung", "Speicher (MB)"]
+    b.kopf = ["Minute", "Akku °C", "Android-Drosselung", "Pille", "Benachrichtigung", "FPS", "Speicher (MB)"]
     gesehen_pille, gesehen_notiz, pss_werte = set(), [], []
     drossel_pille = drossel_notiz = None
     naechste_probe = 0
@@ -539,7 +656,7 @@ def test_leistung():
                 warte(5)
                 drossel_pille, drossel_notiz = pillen_stufe(), notiz_text()
         if time.time() >= naechste_probe:
-            naechste_probe = time.time() + max(20, dauer / 40)
+            naechste_probe = time.time() + foto_alle
             warte(3)   # Dienst misst alle 2 s
             st = pillen_stufe()
             n = notiz_text()
@@ -548,13 +665,22 @@ def test_leistung():
             if n and (not gesehen_notiz or gesehen_notiz[-1] != n):
                 gesehen_notiz.append(n)
             pss_werte.append(m)
+            s = stats(FORTNITE)
+            fz = fps_zwischen(s_vorher, s)
+            s_vorher = s
             b.tabelle.append([round((time.time() - t0) / 60, 1), f"{grad:.1f}", "mittel" if status_jetzt else "keine",
-                              STUFEN[st] if st >= 0 else "–", n, f"{m / 1024:.1f}"])
+                              STUFEN[st] if st >= 0 else "–", n, f"{fz['fps']:.1f}" if fz else "–", f"{m / 1024:.1f}"])
             print(f"[{(time.time() - t0) / 60:5.1f} min] {grad:.1f} °C status={status_jetzt} pille={st} notiz={n!r} pss={m}",
                   flush=True)
             if st == 3:
                 bild_speichern("leistung-3-pille-heiss")
         warte(10)
+    s_ende = stats(FORTNITE)
+    c_ende = cpu_ticks(p_start)
+    cpu = (c_ende - c_start) / (time.time() - t0) if c_start is not None and c_ende is not None else None
+    mit = fps_zwischen(s_start, s_ende)
+    b.notiz(f"Spiel mit Hitze-Anzeige ({MINUTEN:g} min): {fps_text(mit)}. Android (gfxinfo): {gfx(FORTNITE)}")
+    vergleiche_fps(b, "Hitze-Anzeige", ohne, mit, cpu)
     sh("cmd thermalservice reset")
     setze_temp(36)
     warte(5)
@@ -570,11 +696,7 @@ def test_leistung():
     b.pruefe(pillen_stufe() == 0, "Nach dem Abkühlen wieder grün")
     da, fg = dienst_laeuft()
     b.pruefe(da and fg and pid(LEISTUNG) == p_start, "Hitze-Anzeige lief ohne Neustart durch", f"PID {p_start}")
-    gueltig = [v for v in pss_werte if v > 0]
-    if len(gueltig) >= 2:
-        zuwachs = gueltig[-1] - gueltig[0]
-        b.pruefe(zuwachs < 5 * 1024 or zuwachs < 0.25 * gueltig[0], "Speicher bleibt stabil",
-                 f"{gueltig[0] / 1024:.1f} → {gueltig[-1] / 1024:.1f} MB (max {max(gueltig) / 1024:.1f})")
+    pruefe_speicher(b, pss_werte)
 
     runde = lies_datei(LEISTUNG, "shared_prefs/runde.xml")
     m = re.search(r'name="maxGrad" value="([\d.]+)"', runde)

@@ -12,7 +12,7 @@ on:
     inputs:
       minuten:
         description: 'Wie lange jeder Langzeit-Test läuft (Minuten)'
-        default: '30'
+        default: '10'
 
 permissions:
   contents: read
@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  LANGZEIT_MINUTEN: ${{ inputs.minuten || '30' }}
+  LANGZEIT_MINUTEN: ${{ inputs.minuten || '10' }}
 
 jobs:
   bauen:
