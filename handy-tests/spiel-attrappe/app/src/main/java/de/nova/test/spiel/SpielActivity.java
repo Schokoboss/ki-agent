@@ -48,6 +48,9 @@ public class SpielActivity extends Activity {
     private int downs, ups, cancels, moves, zweitfinger;
     private boolean unten;
     private long untenSeit, untenGesamt, letztesEreignis, maxLuecke, ersterDown = -1;
+    // Lücke nach Zeitstempel der Ereignisse (wann der Finger sich bewegt hat) – unabhängig davon,
+    // wie spät die ausgelastete App sie abarbeitet (das steht in maxAnkunftLuecke).
+    private long letzteEreignisZeit, maxAnkunftLuecke;
     private float ersteX = -1, ersteY = -1, minYErsterDruck = Float.MAX_VALUE;
 
     // Bilder (nur solange das Spiel sichtbar ist) – gezählt im GL-Thread, darum unter `sperre`
@@ -191,8 +194,11 @@ public class SpielActivity extends Activity {
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
         long t = SystemClock.uptimeMillis();
-        if (unten && letztesEreignis > 0) maxLuecke = Math.max(maxLuecke, t - letztesEreignis);
+        long erstesMuster = e.getHistorySize() > 0 ? e.getHistoricalEventTime(0) : e.getEventTime();
+        if (unten && letzteEreignisZeit > 0) maxLuecke = Math.max(maxLuecke, erstesMuster - letzteEreignisZeit);
+        if (unten && letztesEreignis > 0) maxAnkunftLuecke = Math.max(maxAnkunftLuecke, t - letztesEreignis);
         letztesEreignis = t;
+        letzteEreignisZeit = e.getEventTime();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downs++;
@@ -267,12 +273,12 @@ public class SpielActivity extends Activity {
         String glFehler = szene == null ? "" : szene.fehler.replace("\\", "/").replace("\"", "'").replace("\n", " ");
         String json = String.format(Locale.US,
                 "{\"laufzeitMs\":%d,\"ersterDownMs\":%d,\"downs\":%d,\"ups\":%d,\"cancels\":%d,\"moves\":%d,"
-                        + "\"zweitfinger\":%d,\"unten\":%b,\"untenMs\":%d,\"maxLueckeMs\":%d,\"seitLetztemMs\":%d,"
+                        + "\"zweitfinger\":%d,\"unten\":%b,\"untenMs\":%d,\"maxLueckeMs\":%d,\"maxAnkunftLueckeMs\":%d,\"seitLetztemMs\":%d,"
                         + "\"ersteX\":%.0f,\"ersteY\":%.0f,\"schubY\":%.0f,"
                         + "\"bilder\":%d,\"bildZeitMs\":%d,\"ruckler\":%d,\"grobeRuckler\":%d,\"fpsJetzt\":%d,\"histo\":[%s],"
                         + "\"grafik\":\"%s\",\"aufloesung\":%d,\"fpsLimit\":%d,\"drawCalls\":%d,\"dreiecke\":%d,\"glFehler\":\"%s\","
                         + "\"verlauf\":[%s]}",
-                t - start, ersterDown, downs, ups, cancels, moves, zweitfinger, unten, gesamt, maxLuecke,
+                t - start, ersterDown, downs, ups, cancels, moves, zweitfinger, unten, gesamt, maxLuecke, maxAnkunftLuecke,
                 letztesEreignis > 0 ? t - letztesEreignis : -1, ersteX, ersteY, schub,
                 nBilder, nZeit, nRuckler, nGrob, nFps, hs,
                 grafik == null ? "" : grafik.name, grafik == null ? 0 : grafik.aufloesung, grafik == null ? 0 : grafik.fpsLimit,

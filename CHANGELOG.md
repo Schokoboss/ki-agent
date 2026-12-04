@@ -3,6 +3,8 @@
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
 ## 04.12.2026
+- **Nova Lauf: Knopf nach dem Stopp sicher wieder grün** – im 10-min-Test unter Volllast blieb der Knopf nach dem
+  Stopp manchmal rot, obwohl Nova Lauf schon losgelassen hatte; der Knopf wird jetzt kurz danach noch einmal gezeichnet.
 - **Langzeit-Tests der Handy-Apps** (`handy-tests/`): Nova Lauf und Nova Leistung laufen auf GitHub in einem
   Android-15-Emulator mit Spiel-Attrappen (zählen jede Berührung), die Web-Version in Chromium mit Handy-Profil und
   künstlich gebremster CPU. Standard 10 min je Test, von Hand einstellbar. Die Attrappen zeichnen wie ein Spiel und

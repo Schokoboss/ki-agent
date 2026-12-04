@@ -86,6 +86,13 @@ public class LaufDienst extends AccessibilityService {
     private long gedruecktSeit, gestartet;
     private String startPaket = "";
 
+    /** Knopf noch einmal zeichnen. Unter Volllast ging nach dem Stopp das einzige neue Bild manchmal verloren –
+     *  dann stand der Knopf weiter auf Rot, obwohl Nova Lauf schon aufgehört hatte. */
+    private final Runnable auffrischen = () -> {
+        aktualisiereKnopf();
+        if (panel != null) panel.invalidate();
+    };
+
     private final Runnable uhr = new Runnable() {
         @Override public void run() {
             if (!laeuft) return;
@@ -198,8 +205,11 @@ public class LaufDienst extends AccessibilityService {
                         .addStroke(s.continueStroke(p, 0, 40, false)).build(), null, null);
             } catch (RuntimeException ignored) { }
         }
-        setzeWachBleiben(false);
         aktualisiereKnopf();
+        setzeWachBleiben(false);
+        h.removeCallbacks(auffrischen);
+        h.postDelayed(auffrischen, 400);
+        h.postDelayed(auffrischen, 1500);
     }
 
     /** Finger auf den Joystick legen und nach vorne schieben. */

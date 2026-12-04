@@ -414,6 +414,18 @@ def vergleiche_fps(b, app, ohne, mit, cpu):
     b.notiz(f"{app} – Rechenzeit je Thread: {top}")
 
 
+def warte_bis_unten(sek):
+    """Unter Volllast kann der erste Druck abgebrochen und kurz danach neu angesetzt werden – bis zu sek warten."""
+    ende = time.time() + sek
+    s = {}
+    while time.time() < ende:
+        warte(2)
+        s = spiel_stats() or {}
+        if s.get("unten") is True:
+            break
+    return s
+
+
 def farben_bei(stelle, r=12):
     """Häufigste Farben rund um eine Stelle im Bildschirmfoto (zur Fehlersuche im Bericht)."""
     try:
@@ -636,7 +648,8 @@ def test_lauf():
              f"{s.get('downs')} mal gedrückt in {sek / 60:.1f} min (erwartet ≈ {erwartet})")
     b.pruefe(anteil >= 0.97, "Joystick fast durchgehend gehalten", f"{anteil * 100:.2f} % der Zeit")
     b.pruefe(s.get("maxLueckeMs", 99999) <= 2500, "Keine Aussetzer beim Halten",
-             f"größte Lücke zwischen Berührungs-Ereignissen: {s.get('maxLueckeMs')} ms")
+             f"größte Lücke zwischen Berührungs-Ereignissen: {s.get('maxLueckeMs')} ms "
+             f"(beim ausgelasteten Spiel angekommen: {s.get('maxAnkunftLueckeMs')} ms)")
     b.pruefe(s.get("cancels", 99) <= 3, "Kaum abgebrochene Gesten", f"{s.get('cancels')} CANCEL")
     b.pruefe(s.get("zweitfinger", 0) == 0, "Nie ein zweiter Finger", f"{s.get('zweitfinger')}")
     b.pruefe(s.get("unten") is True, "Nach der Langzeit-Phase immer noch gedrückt")
@@ -663,8 +676,7 @@ def test_lauf():
     # ---------------------------------------------------------------- App-Wechsel
     if knopf:
         tippe(knopf[0], knopf[1])
-        warte(4)
-        s1 = spiel_stats() or {}
+        s1 = warte_bis_unten(15)
         b.pruefe(s1.get("unten") is True, "Zweiter Start klappt", f"DOWN {s1.get('downs')}")
         sh("input keyevent KEYCODE_HOME")
         warte(4)
