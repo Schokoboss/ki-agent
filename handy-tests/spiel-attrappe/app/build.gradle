@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.application'
+}
+
+// NUR FÜR TESTS IM EMULATOR: Attrappen, die sich als Roblox bzw. Fortnite ausgeben, damit Nova Lauf und
+// Nova Leistung dort ihren Knopf/ihre Anzeige zeigen. Sie zeichnen jede Berührung auf. Werden nie veröffentlicht.
+android {
+    namespace 'de.nova.test.spiel'
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+
+    flavorDimensions 'spiel'
+    productFlavors {
+        roblox {
+            dimension 'spiel'
+            applicationId 'com.roblox.client'
+        }
+        fortnite {
+            dimension 'spiel'
+            applicationId 'com.epicgames.fortnite'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

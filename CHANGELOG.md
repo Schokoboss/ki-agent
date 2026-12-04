@@ -3,6 +3,9 @@
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
 ## 04.12.2026
+- **Langzeit-Tests der Handy-Apps** (`handy-tests/`): Nova Lauf und Nova Leistung laufen auf GitHub in einem
+  Android-15-Emulator mit Spiel-Attrappen (zählen jede Berührung), die Web-Version in Chromium mit Handy-Profil und
+  künstlich gebremster CPU. Standard 30 min je Test, von Hand einstellbar.
 - **Nova Leistung** (`handy-leistung/`): Android-App für flüssigeres Zocken – Check vor dem Spielen (Energiesparen,
   Hitze, Laden, Bildschirm-Hz, Speicher, RAM), Live-Hitze mit Androids Drossel-Status, Fortnite/Roblox starten mit
   Hitze-Anzeige über dem Spiel und Bericht der letzten Runde. APK unter Releases → `nova-leistung`.

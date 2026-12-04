@@ -1,0 +1,608 @@
+#!/usr/bin/env python3
+"""Langzeit-Tests für Nova Lauf und Nova Leistung im Android-Emulator (läuft auf dem GitHub-Runner).
+
+    python3 handy-tests/handy_test.py lauf       # hält Nova Lauf den „Joystick“ wirklich durchgehend?
+    python3 handy-tests/handy_test.py leistung   # zeigt Nova Leistung die Hitze richtig an, auch lange?
+
+Umgebung: APK_DIR (Standard: apks), LANGZEIT_MINUTEN (Standard: 30), ERGEBNIS (Standard: ergebnis).
+Statt der echten Spiele laufen Attrappen (handy-tests/spiel-attrappe) mit denselben Paketnamen,
+die jede Berührung mitzählen. Der Bericht landet in ERGEBNIS/bericht.md, in der Job-Zusammenfassung
+und im Log.
+"""
+import json
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+APK_DIR = os.environ.get("APK_DIR", "apks")
+MINUTEN = float(os.environ.get("LANGZEIT_MINUTEN", "30"))
+OUT = os.environ.get("ERGEBNIS", "ergebnis")
+
+LAUF = "de.nova.lauf"
+LEISTUNG = "de.nova.leistung"
+ROBLOX = "com.roblox.client"
+FORTNITE = "com.epicgames.fortnite"
+SPIEL_ACTIVITY = "de.nova.test.spiel.SpielActivity"
+
+HINTERGRUND = (0x22, 0x22, 0x22)   # Hintergrund der Spiel-Attrappe
+
+
+# --------------------------------------------------------------------------- adb
+
+def adb_pfad():
+    a = shutil.which("adb")
+    if a:
+        return a
+    for v in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        p = os.path.join(os.environ.get(v, ""), "platform-tools", "adb")
+        if os.path.exists(p):
+            return p
+    sys.exit("adb nicht gefunden")
+
+
+ADB = adb_pfad()
+
+
+def adb(*args, check=True, binaer=False, timeout=120, eingabe=None):
+    r = subprocess.run([ADB, *args], capture_output=True, timeout=timeout, input=eingabe)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"adb {' '.join(args)} → {r.returncode}: {r.stderr.decode(errors='replace')[:400]}")
+    return r.stdout if binaer else r.stdout.decode("utf-8", errors="replace")
+
+
+def sh(cmd, check=False, timeout=120):
+    return adb("shell", cmd, check=check, timeout=timeout)
+
+
+def warte(sek):
+    time.sleep(sek)
+
+
+def installiere(apk, *extra):
+    pfad = os.path.join(APK_DIR, apk)
+    print(f"Installiere {pfad} …", flush=True)
+    adb("install", "-r", *extra, pfad, timeout=300)
+
+
+def wach_halten():
+    sh("svc power stayon true")
+    sh("settings put system screen_off_timeout 2147483647")
+    sh("input keyevent KEYCODE_WAKEUP")
+    sh("wm dismiss-keyguard")
+    sh("settings put global heads_up_notifications_enabled 0")
+
+
+def pid(paket):
+    return sh(f"pidof {paket}").strip()
+
+
+def pss_kb(paket):
+    t = sh(f"dumpsys meminfo {paket}")
+    m = re.search(r"TOTAL PSS:\s+(\d+)", t) or re.search(r"^\s*TOTAL\s+(\d+)", t, re.M)
+    return int(m.group(1)) if m else -1
+
+
+def abstuerze(pakete):
+    t = adb("logcat", "-d", "-b", "crash", check=False) + adb("logcat", "-d", "-s", "ActivityManager:E", check=False)
+    zeilen = []
+    for z in t.splitlines():
+        if any(p in z for p in pakete) and ("FATAL" in z or "ANR in" in z or "Process:" in z or "crash" in z.lower()):
+            zeilen.append(z.strip())
+    return zeilen
+
+
+def vorne():
+    t = sh("dumpsys activity activities")
+    m = re.search(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)[^\n]*?\{[^}]*?\s([\w.]+)/", t)
+    return m.group(1) if m else ""
+
+
+def lies_datei(paket, pfad):
+    return sh(f"run-as {paket} cat {pfad}")
+
+
+# --------------------------------------------------------------------------- Bildschirm
+
+def bildschirmfoto():
+    """Rohes Bildschirmfoto → (breite, höhe, RGBA-Bytes). Kopfgröße ergibt sich aus der Länge."""
+    roh = adb("exec-out", "screencap", binaer=True, timeout=60)
+    w = int.from_bytes(roh[0:4], "little")
+    h = int.from_bytes(roh[4:8], "little")
+    kopf = len(roh) - w * h * 4
+    if w <= 0 or h <= 0 or kopf < 12 or kopf > 32:
+        raise RuntimeError(f"Bildschirmfoto unlesbar ({len(roh)} Bytes, {w}x{h})")
+    return w, h, roh[kopf:]
+
+
+def mische(farbe, alpha=1.0, unter=HINTERGRUND):
+    r, g, b = (farbe >> 16) & 255, (farbe >> 8) & 255, farbe & 255
+    return tuple(round(alpha * c + (1 - alpha) * u) for c, u in zip((r, g, b), unter))
+
+
+def farb_treffer(bild, farben, toleranz=6, schritt=3):
+    """Ein Durchgang über das Bild: für jede Farbe die Liste der passenden Pixel (jedes `schritt`-te)."""
+    w, h, px = bild
+    treffer = [[] for _ in farben]
+    hr, hg, hb = HINTERGRUND
+    for y in range(0, h, schritt):
+        zeile = y * w * 4
+        for x in range(0, w, schritt):
+            i = zeile + x * 4
+            r, g, b = px[i], px[i + 1], px[i + 2]
+            if r == hr and g == hg and b == hb:
+                continue
+            for k, (fr, fg, fb) in enumerate(farben):
+                if abs(r - fr) <= toleranz and abs(g - fg) <= toleranz and abs(b - fb) <= toleranz:
+                    treffer[k].append((x, y))
+                    break
+    return treffer
+
+
+def finde_farbe(bild, rgb, toleranz=6, schritt=3, min_pixel=2000):
+    """Mittelpunkt (Median) einer größeren Fläche in dieser Farbe → (x, y, anzahl) oder None."""
+    t = farb_treffer(bild, [rgb], toleranz, schritt)[0]
+    if len(t) * schritt * schritt < min_pixel:
+        return None
+    return int(statistics.median(p[0] for p in t)), int(statistics.median(p[1] for p in t)), len(t)
+
+
+def tippe(x, y):
+    sh(f"input tap {x} {y}")
+
+
+# --------------------------------------------------------------------------- Oberfläche (uiautomator)
+
+def ui_knoten():
+    for _ in range(3):
+        sh("uiautomator dump /sdcard/ui.xml", timeout=60)
+        t = sh("cat /sdcard/ui.xml")
+        if "<hierarchy" in t:
+            try:
+                return ET.fromstring(t[t.index("<?xml"):] if "<?xml" in t else t).iter("node")
+            except ET.ParseError:
+                pass
+        warte(1)
+    return iter(())
+
+
+def ui_texte():
+    return [n.get("text", "") for n in ui_knoten() if n.get("text")]
+
+
+def mitte(bounds):
+    a = [int(v) for v in re.findall(r"\d+", bounds)]
+    return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+
+
+def wische_hoch():
+    sh("input swipe 540 1700 540 700 400")
+    warte(1)
+
+
+def ganz_nach_oben():
+    for _ in range(8):
+        sh("input swipe 540 600 540 1900 150")
+    warte(1)
+
+
+def finde_text(muster, wischen=8):
+    """Sucht einen Text (Regex) auf dem Bildschirm, wischt dabei nach unten weiter. → (text, x, y) oder None."""
+    rx = re.compile(muster)
+    for i in range(wischen + 1):
+        for n in ui_knoten():
+            t = n.get("text", "")
+            if t and rx.search(t):
+                x, y = mitte(n.get("bounds"))
+                return t, x, y
+        if i < wischen:
+            wische_hoch()
+    return None
+
+
+def alle_texte(wischen=8):
+    gesehen = []
+    for i in range(wischen + 1):
+        for t in ui_texte():
+            if t not in gesehen:
+                gesehen.append(t)
+        if i < wischen:
+            wische_hoch()
+    return gesehen
+
+
+# --------------------------------------------------------------------------- Bericht
+
+class Bericht:
+    def __init__(self, titel):
+        self.titel = titel
+        self.pruefungen = []   # (ok, name, detail)
+        self.notizen = []
+        self.tabelle = []
+        self.kopf = []
+
+    def pruefe(self, ok, name, detail=""):
+        ok = bool(ok)
+        self.pruefungen.append((ok, name, detail))
+        print(f"{'✅' if ok else '❌'} {name}" + (f" – {detail}" if detail else ""), flush=True)
+        return ok
+
+    def notiz(self, text):
+        self.notizen.append(text)
+        print("ℹ️  " + text, flush=True)
+
+    def text(self):
+        z = [f"## {self.titel}", ""]
+        n_ok = sum(1 for p in self.pruefungen if p[0])
+        z.append(f"**{n_ok} von {len(self.pruefungen)} Prüfungen bestanden** · Langzeit: {MINUTEN:g} min")
+        z.append("")
+        for ok, name, detail in self.pruefungen:
+            z.append(f"- {'✅' if ok else '❌'} {name}" + (f" – {detail}" if detail else ""))
+        if self.notizen:
+            z += ["", "**Notizen**", ""] + [f"- {n}" for n in self.notizen]
+        if self.tabelle:
+            z += ["", "**Verlauf**", "", "| " + " | ".join(self.kopf) + " |", "|" + "---|" * len(self.kopf)]
+            z += ["| " + " | ".join(str(c) for c in r) + " |" for r in self.tabelle]
+        return "\n".join(z) + "\n"
+
+    def speichere(self):
+        os.makedirs(OUT, exist_ok=True)
+        t = self.text()
+        with open(os.path.join(OUT, "bericht.md"), "w", encoding="utf-8") as f:
+            f.write(t)
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                f.write(t + "\n")
+        print("\n===== BERICHT =====\n" + t + "===== ENDE =====", flush=True)
+        return all(p[0] for p in self.pruefungen)
+
+
+def sichere_logcat(name):
+    os.makedirs(OUT, exist_ok=True)
+    with open(os.path.join(OUT, f"logcat-{name}.txt"), "w", encoding="utf-8") as f:
+        f.write(adb("logcat", "-d", "-v", "time", check=False, timeout=120))
+
+
+def bild_speichern(name):
+    try:
+        png = adb("exec-out", "screencap", "-p", binaer=True, timeout=60)
+        os.makedirs(OUT, exist_ok=True)
+        with open(os.path.join(OUT, name + ".png"), "wb") as f:
+            f.write(png)
+    except Exception as ex:  # nur zur Ansicht – darf den Test nicht stoppen
+        print("Bildschirmfoto fehlgeschlagen:", ex)
+
+
+# =========================================================================== Nova Lauf
+
+GRUEN = mische(0x2E7D32)
+ROT = mische(0xC62828)
+
+
+def spiel_stats():
+    t = lies_datei(ROBLOX, "files/stats.json").strip()
+    try:
+        return json.loads(t)
+    except ValueError:
+        return None
+
+
+def lauf_knopf(farbe, versuche=10):
+    for _ in range(versuche):
+        f = finde_farbe(bildschirmfoto(), farbe)
+        if f:
+            return f
+        warte(1.5)
+    return None
+
+
+def starte_attrappe(paket):
+    sh(f"am start -W -n {paket}/{SPIEL_ACTIVITY}", timeout=60)
+    warte(3)
+
+
+def test_lauf():
+    b = Bericht("Nova Lauf – Langzeit-Test im Emulator")
+    adb("logcat", "-c", check=False)
+    wach_halten()
+    installiere("lauf.apk", "-g")
+    installiere("roblox-attrappe.apk", "-g")
+
+    # Einstellungen vorgeben (wie nach dem Einrichten in der App): Joystick bei 25 % / 70 %,
+    # 90 dp nach vorne, alle 2 Minuten kurz loslassen (AFK-Schutz), Knopf oben links.
+    prefs = ("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n"
+             '    <float name="zielX" value="0.25" />\n    <float name="zielY" value="0.7" />\n'
+             '    <int name="wegDp" value="90" />\n    <int name="afk" value="2" />\n'
+             '    <boolean name="nurRoblox" value="true" />\n'
+             '    <int name="knopfX" value="600" />\n    <int name="knopfY" value="40" />\n</map>\n')
+    with open("/tmp/lauf.xml", "w") as f:
+        f.write(prefs)
+    adb("push", "/tmp/lauf.xml", "/data/local/tmp/lauf.xml")
+    sh(f"cat /data/local/tmp/lauf.xml | run-as {LAUF} sh -c 'mkdir -p shared_prefs && cat > shared_prefs/lauf.xml'")
+    b.pruefe('name="afk" value="2"' in lies_datei(LAUF, "shared_prefs/lauf.xml"), "Einstellungen gesetzt (AFK alle 2 min)")
+
+    sh(f"settings put secure enabled_accessibility_services {LAUF}/{LAUF}.LaufDienst")
+    sh("settings put secure accessibility_enabled 1")
+    warte(4)
+    b.pruefe(LAUF in sh("dumpsys accessibility"), "Bedienungshilfe „Nova Lauf“ ist aktiv")
+
+    starte_attrappe(ROBLOX)
+    b.pruefe(vorne() == ROBLOX, "Roblox-Attrappe ist vorne", vorne())
+    knopf = lauf_knopf(GRUEN)
+    bild_speichern("lauf-1-knopf")
+    if not b.pruefe(knopf is not None, "Grüner W-Knopf erscheint über „Roblox“",
+                    f"bei {knopf[0]},{knopf[1]}" if knopf else "nicht gefunden"):
+        sichere_logcat("lauf")
+        return b.speichere()
+
+    # ---------------------------------------------------------------- Start
+    tippe(knopf[0], knopf[1])
+    warte(4)
+    s = spiel_stats() or {}
+    b.pruefe(s.get("unten") is True and s.get("downs") == 1, "W gedrückt: Finger liegt auf dem Joystick",
+             f"DOWN {s.get('downs')}, unten={s.get('unten')}")
+    b.pruefe(s.get("schubY", 0) < -100, "Joystick wird nach vorne geschoben",
+             f"{s.get('schubY')} px nach oben (Start {s.get('ersteX')},{s.get('ersteY')})")
+    b.pruefe(lauf_knopf(ROT, 3) is not None, "Knopf wird rot (läuft)")
+    bild_speichern("lauf-2-laeuft")
+
+    # ---------------------------------------------------------------- Langzeit
+    p_start = pid(LAUF)
+    pss_start = pss_kb(LAUF)
+    t0 = time.time()
+    ende = t0 + MINUTEN * 60
+    b.kopf = ["Minute", "Finger unten", "DOWN", "UP", "CANCEL", "Größte Lücke", "Gedrückt", "Speicher (MB)"]
+    pss_werte = [pss_start]
+    while time.time() < ende:
+        warte(min(60, max(1, ende - time.time())))
+        s = spiel_stats() or {}
+        m = pss_kb(LAUF)
+        pss_werte.append(m)
+        anteil = s.get("untenMs", 0) / max(1, s.get("laufzeitMs", 1) - s.get("ersterDownMs", 0))
+        b.tabelle.append([round((time.time() - t0) / 60, 1), "ja" if s.get("unten") else "NEIN", s.get("downs"),
+                          s.get("ups"), s.get("cancels"), f"{s.get('maxLueckeMs')} ms", f"{anteil * 100:.1f} %",
+                          f"{m / 1024:.1f}"])
+        print(f"[{(time.time() - t0) / 60:5.1f} min] {json.dumps({k: v for k, v in s.items() if k != 'verlauf'})} pss={m}",
+              flush=True)
+
+    s = spiel_stats() or {}
+    sek = (s.get("laufzeitMs", 0) - s.get("ersterDownMs", 0)) / 1000
+    erwartet = 1 + int(sek // 120.5)
+    anteil = s.get("untenMs", 0) / max(1, sek * 1000)
+    b.pruefe(abs(s.get("downs", 0) - erwartet) <= 2, "AFK-Schutz: alle 2 Minuten kurz losgelassen und neu gedrückt",
+             f"{s.get('downs')} mal gedrückt in {sek / 60:.1f} min (erwartet ≈ {erwartet})")
+    b.pruefe(anteil >= 0.97, "Joystick fast durchgehend gehalten", f"{anteil * 100:.2f} % der Zeit")
+    b.pruefe(s.get("maxLueckeMs", 99999) <= 2500, "Keine Aussetzer beim Halten",
+             f"größte Lücke zwischen Berührungs-Ereignissen: {s.get('maxLueckeMs')} ms")
+    b.pruefe(s.get("cancels", 99) <= 3, "Kaum abgebrochene Gesten", f"{s.get('cancels')} CANCEL")
+    b.pruefe(s.get("zweitfinger", 0) == 0, "Nie ein zweiter Finger", f"{s.get('zweitfinger')}")
+    b.pruefe(s.get("unten") is True, "Nach der Langzeit-Phase immer noch gedrückt")
+    gueltig = [v for v in pss_werte if v > 0]
+    if len(gueltig) >= 2:
+        zuwachs = gueltig[-1] - gueltig[0]
+        b.pruefe(zuwachs < 5 * 1024 or zuwachs < 0.25 * gueltig[0], "Speicher bleibt stabil",
+                 f"{gueltig[0] / 1024:.1f} → {gueltig[-1] / 1024:.1f} MB (max {max(gueltig) / 1024:.1f})")
+    b.pruefe(pid(LAUF) == p_start and p_start != "", "Nova Lauf lief ohne Neustart durch", f"PID {p_start}")
+
+    # ---------------------------------------------------------------- Stopp
+    knopf = lauf_knopf(ROT, 3)
+    if b.pruefe(knopf is not None, "Roter Stopp-Knopf gefunden"):
+        tippe(knopf[0], knopf[1])
+        warte(3)
+        vor = spiel_stats() or {}
+        warte(5)
+        nach = spiel_stats() or {}
+        b.pruefe(nach.get("unten") is False, "Stopp: Finger losgelassen", f"unten={nach.get('unten')}")
+        b.pruefe(nach.get("downs") == vor.get("downs"), "Stopp: drückt danach nicht mehr", f"DOWN {vor.get('downs')} → {nach.get('downs')}")
+        b.pruefe(lauf_knopf(GRUEN, 3) is not None, "Knopf wieder grün")
+    bild_speichern("lauf-3-gestoppt")
+
+    # ---------------------------------------------------------------- App-Wechsel
+    knopf = lauf_knopf(GRUEN, 3)
+    if knopf:
+        tippe(knopf[0], knopf[1])
+        warte(4)
+        s1 = spiel_stats() or {}
+        b.pruefe(s1.get("unten") is True, "Zweiter Start klappt", f"DOWN {s1.get('downs')}")
+        sh("input keyevent KEYCODE_HOME")
+        warte(4)
+        b.pruefe(lauf_knopf(GRUEN, 1) is None and lauf_knopf(ROT, 1) is None,
+                 "Auf dem Startbildschirm ist der Knopf weg")
+        starte_attrappe(ROBLOX)
+        warte(5)
+        s2 = spiel_stats() or {}
+        b.pruefe(s2.get("unten") is False and s2.get("downs") == s1.get("downs"),
+                 "App gewechselt → hört sicher auf und drückt nicht von selbst weiter",
+                 f"DOWN {s1.get('downs')} → {s2.get('downs')}, unten={s2.get('unten')}")
+        b.pruefe(lauf_knopf(GRUEN, 3) is not None, "Zurück in „Roblox“: grüner Knopf wieder da")
+
+    fehler = abstuerze([LAUF, ROBLOX])
+    b.pruefe(not fehler, "Kein Absturz / ANR", "; ".join(fehler[:3]))
+    sichere_logcat("lauf")
+    return b.speichere()
+
+
+# =========================================================================== Nova Leistung
+
+STUFEN = ["kühl", "warm", "zu warm", "heiß"]
+PILLE = [mische(c, 0.9) for c in (0x2E7D32, 0xF9A825, 0xEF6C00, 0xC62828)]
+
+
+def pillen_stufe():
+    """Welche Farbe hat die Hitze-Pille gerade? 0 = grün … 3 = rot, -1 = keine Pille gefunden."""
+    treffer = farb_treffer(bildschirmfoto(), PILLE, toleranz=8, schritt=3)
+    n = [len(t) * 9 for t in treffer]
+    beste = max(range(len(n)), key=lambda i: n[i])
+    return beste if n[beste] >= 1500 else -1
+
+
+def notiz_text():
+    """Text der Benachrichtigung von Nova Leistung (z. B. „44 °C · zu warm – FPS sinken“)."""
+    for teil in sh("dumpsys notification --noredact").split("NotificationRecord("):
+        if f"pkg={LEISTUNG}" in teil:
+            m = re.search(r"android\.text=\w+ \((.*)\)\s*$", teil, re.M)
+            if m:
+                return m.group(1)
+    return ""
+
+
+def dienst_laeuft():
+    t = sh(f"dumpsys activity services {LEISTUNG}")
+    return "HitzeDienst" in t, "isForeground=true" in t
+
+
+def setze_temp(grad):
+    sh(f"dumpsys battery set temp {round(grad * 10)}")
+
+
+def test_leistung():
+    b = Bericht("Nova Leistung – Langzeit-Test im Emulator")
+    adb("logcat", "-c", check=False)
+    wach_halten()
+    installiere("leistung.apk", "-g")
+    installiere("fortnite-attrappe.apk", "-g")
+    sh(f"appops set {LEISTUNG} SYSTEM_ALERT_WINDOW allow")
+    sh(f"pm grant {LEISTUNG} android.permission.POST_NOTIFICATIONS")
+    sh("dumpsys battery unplug")
+    sh("dumpsys battery set status 3")
+    sh("dumpsys battery set level 80")
+    setze_temp(33)
+    sh("cmd thermalservice override-status 0")
+
+    # ---------------------------------------------------------------- Check-Liste
+    sh(f"am start -W -n {LEISTUNG}/.MainActivity", timeout=60)
+    warte(4)
+    bild_speichern("leistung-1-app")
+    texte = alle_texte(6)
+    for erwartet, name in (("Energiesparmodus ist aus", "Check: Energiesparmodus aus erkannt"),
+                           ("Lädt nicht", "Check: „lädt nicht“ erkannt"),
+                           ("Temperatur gut", "Check: Temperatur 33 °C = gut"),
+                           ("Hz", "Check: Bildschirm-Hz gemessen")):
+        treffer = [t for t in texte if erwartet in t]
+        b.pruefe(bool(treffer), name, treffer[0] if treffer else "nicht gefunden")
+
+    # ---------------------------------------------------------------- Spiel starten
+    ganz_nach_oben()
+    knopf = finde_text(r"Fortnite starten")
+    if not b.pruefe(knopf is not None, "Knopf „Fortnite starten“ gefunden"):
+        sichere_logcat("leistung")
+        return b.speichere()
+    tippe(knopf[1], knopf[2])
+    warte(6)
+    b.pruefe(vorne() == FORTNITE, "Fortnite-Attrappe wurde gestartet", vorne())
+    da, fg = dienst_laeuft()
+    b.pruefe(da and fg, "Hitze-Anzeige läuft als Vordergrund-Dienst")
+    st = pillen_stufe()
+    b.pruefe(st == 0, "Pille über dem Spiel zeigt „kühl“ (grün)", STUFEN[st] if st >= 0 else "keine Pille gefunden")
+    bild_speichern("leistung-2-pille-kuehl")
+
+    # ---------------------------------------------------------------- Langzeit mit Hitze-Verlauf
+    # 0–60 %: 33 → 47 °C, 60–70 %: 47 °C halten, 70–100 %: abkühlen auf 36 °C.
+    # 15–25 %: Android meldet „Drosselung mittel“ (Thermal-Status MODERATE), obwohl der Akku noch kühl ist.
+    p_start = pid(LEISTUNG)
+    t0 = time.time()
+    dauer = MINUTEN * 60
+    b.kopf = ["Minute", "Akku °C", "Android-Drosselung", "Pille", "Benachrichtigung", "Speicher (MB)"]
+    gesehen_pille, gesehen_notiz, pss_werte = set(), [], []
+    drossel_pille = drossel_notiz = None
+    naechste_probe = 0
+    status_jetzt = 0
+    while True:
+        f = (time.time() - t0) / dauer
+        if f >= 1:
+            break
+        grad = 33 + 14 * f / 0.6 if f < 0.6 else 47 if f < 0.7 else 47 - 11 * (f - 0.7) / 0.3
+        setze_temp(grad)
+        soll = 2 if 0.15 <= f < 0.25 else 0
+        if soll != status_jetzt:
+            sh(f"cmd thermalservice override-status {soll}")
+            status_jetzt = soll
+            if soll:
+                warte(5)
+                drossel_pille, drossel_notiz = pillen_stufe(), notiz_text()
+        if time.time() >= naechste_probe:
+            naechste_probe = time.time() + max(20, dauer / 40)
+            warte(3)   # Dienst misst alle 2 s
+            st = pillen_stufe()
+            n = notiz_text()
+            m = pss_kb(LEISTUNG)
+            gesehen_pille.add(st)
+            if n and (not gesehen_notiz or gesehen_notiz[-1] != n):
+                gesehen_notiz.append(n)
+            pss_werte.append(m)
+            b.tabelle.append([round((time.time() - t0) / 60, 1), f"{grad:.1f}", "mittel" if status_jetzt else "keine",
+                              STUFEN[st] if st >= 0 else "–", n, f"{m / 1024:.1f}"])
+            print(f"[{(time.time() - t0) / 60:5.1f} min] {grad:.1f} °C status={status_jetzt} pille={st} notiz={n!r} pss={m}",
+                  flush=True)
+            if st == 3:
+                bild_speichern("leistung-3-pille-heiss")
+        warte(10)
+    sh("cmd thermalservice reset")
+    setze_temp(36)
+    warte(5)
+
+    b.pruefe(drossel_pille is not None and drossel_pille >= 2,
+             "Android-Drosselung wird erkannt, auch wenn der Akku noch kühl ist",
+             f"Pille: {STUFEN[drossel_pille] if drossel_pille is not None and drossel_pille >= 0 else '–'}, "
+             f"Benachrichtigung: {drossel_notiz!r}")
+    b.pruefe({0, 3} <= gesehen_pille, "Pille wechselt mit der Hitze die Farbe (grün … rot)",
+             ", ".join(STUFEN[s] for s in sorted(gesehen_pille) if s >= 0))
+    b.pruefe(any("zu warm" in n or "heiß" in n for n in gesehen_notiz), "Benachrichtigung warnt „zu warm/heiß – FPS sinken“",
+             " → ".join(gesehen_notiz[:8]))
+    b.pruefe(pillen_stufe() == 0, "Nach dem Abkühlen wieder grün")
+    da, fg = dienst_laeuft()
+    b.pruefe(da and fg and pid(LEISTUNG) == p_start, "Hitze-Anzeige lief ohne Neustart durch", f"PID {p_start}")
+    gueltig = [v for v in pss_werte if v > 0]
+    if len(gueltig) >= 2:
+        zuwachs = gueltig[-1] - gueltig[0]
+        b.pruefe(zuwachs < 5 * 1024 or zuwachs < 0.25 * gueltig[0], "Speicher bleibt stabil",
+                 f"{gueltig[0] / 1024:.1f} → {gueltig[-1] / 1024:.1f} MB (max {max(gueltig) / 1024:.1f})")
+
+    runde = lies_datei(LEISTUNG, "shared_prefs/runde.xml")
+    m = re.search(r'name="maxGrad" value="([\d.]+)"', runde)
+    b.pruefe(m and float(m.group(1)) >= 46.5, "Runde merkt sich die Höchsttemperatur", f"{m.group(1) if m else '–'} °C")
+    b.pruefe('name="zuWarmNach"' in runde, "Runde merkt sich, ab wann es zu warm war")
+
+    # ---------------------------------------------------------------- Beenden über die App
+    sh(f"am start -W -n {LEISTUNG}/.MainActivity", timeout=60)
+    warte(3)
+    ganz_nach_oben()
+    knopf = finde_text(r"Hitze-Anzeige beenden")
+    if b.pruefe(knopf is not None, "Knopf „Hitze-Anzeige beenden“ da"):
+        tippe(knopf[1], knopf[2])
+        warte(3)
+        da, _ = dienst_laeuft()
+        b.pruefe(not da, "Hitze-Anzeige beendet")
+    ganz_nach_oben()
+    bericht = finde_text(r"Zu warm ab Minute")
+    b.pruefe(bericht is not None, "Bericht „Letzte Runde“ sagt, ab wann es zu warm war",
+             bericht[0].replace("\n", " / ") if bericht else "nicht gefunden")
+    bild_speichern("leistung-4-bericht")
+
+    sh("dumpsys battery reset")
+    fehler = abstuerze([LEISTUNG, FORTNITE])
+    b.pruefe(not fehler, "Kein Absturz / ANR", "; ".join(fehler[:3]))
+    sichere_logcat("leistung")
+    return b.speichere()
+
+
+# ===========================================================================
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1] not in ("lauf", "leistung"):
+        sys.exit(__doc__)
+    try:
+        ok = test_lauf() if sys.argv[1] == "lauf" else test_leistung()
+    except Exception as ex:
+        print("ABBRUCH:", repr(ex), flush=True)
+        try:
+            sichere_logcat(sys.argv[1])
+            bild_speichern("abbruch")
+        except Exception:
+            pass
+        raise
+    sys.exit(0 if ok else 1)
