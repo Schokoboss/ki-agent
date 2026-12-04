@@ -1,0 +1,17 @@
+{
+  "name": "Nova Leistung",
+  "short_name": "Leistung",
+  "description": "Fortnite flüssiger: Leistungs-Test gegen Hitze, Bildschirm-Hz, Akku und Checkliste.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#131118",
+  "theme_color": "#6a43b8",
+  "lang": "de",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

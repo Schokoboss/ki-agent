@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nova Leistung</title>
+<meta name="description" content="Fortnite flüssiger: Leistungs-Test gegen Hitze, Bildschirm-Hz, Akku und Checkliste – läuft in Chrome, ohne Installation.">
+<meta name="theme-color" content="#6a43b8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #f5f3fa; --karte: #ffffff; --text: #1d1b22; --leise: #5c5768; --linie: #e3ddef;
+    --akzent: #6a43b8; --akzent-text: #ffffff; --akzent-weich: #ece6f7;
+    --gut: #2e7d32; --gelb: #8a6d00; --orange: #c25400; --rot: #c62828;
+    --gut-bg: #e3f2e4; --gelb-bg: #fff6d6; --orange-bg: #ffe9d9; --rot-bg: #fde3e3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131118; --karte: #1f1c25; --text: #ece8f3; --leise: #a8a2b4; --linie: #34303d;
+      --akzent: #b39ddb; --akzent-text: #1b1330; --akzent-weich: #2c2638;
+      --gut: #81c784; --gelb: #ffd54f; --orange: #ffb074; --rot: #ef7a7a;
+      --gut-bg: #1d2e1e; --gelb-bg: #33300f; --orange-bg: #3a2614; --rot-bg: #3b1a1a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+             max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  main { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 1.7rem; margin: 4px 0 2px; }
+  h2 { font-size: 1.15rem; margin: 0 0 8px; }
+  p { margin: 6px 0; }
+  .leise { color: var(--leise); font-size: .93rem; }
+  .karte { background: var(--karte); border: 1px solid var(--linie); border-radius: 16px; padding: 16px; margin: 14px 0; }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 12px; min-height: 48px; padding: 10px 16px;
+    background: var(--akzent); color: var(--akzent-text); width: 100%; cursor: pointer;
+  }
+  button.zweit { background: var(--akzent-weich); color: var(--text); font-weight: 500; }
+  button:disabled { opacity: .6; }
+  .reihe { display: flex; gap: 8px; margin-top: 10px; }
+  .reihe > * { flex: 1; }
+  .gross { font-size: 2.6rem; font-weight: 800; line-height: 1.1; }
+  .chip { display: inline-block; border-radius: 999px; padding: 3px 12px; font-weight: 700; font-size: .95rem; }
+  .s-gut { color: var(--gut); } .s-gelb { color: var(--gelb); } .s-orange { color: var(--orange); } .s-rot { color: var(--rot); }
+  .b-gut { background: var(--gut-bg); color: var(--gut); } .b-gelb { background: var(--gelb-bg); color: var(--gelb); }
+  .b-orange { background: var(--orange-bg); color: var(--orange); } .b-rot { background: var(--rot-bg); color: var(--rot); }
+  .b-leise { background: var(--akzent-weich); color: var(--leise); }
+  .balken { height: 12px; border-radius: 6px; background: var(--akzent-weich); overflow: hidden; margin: 10px 0 4px; }
+  .balken > div { height: 100%; width: 0; background: var(--akzent); transition: width .3s; }
+  .verlauf { list-style: none; margin: 10px 0 0; padding: 0; font-size: .93rem; }
+  .verlauf li { display: flex; justify-content: space-between; padding: 5px 0; border-top: 1px solid var(--linie); }
+  .zeile { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+  .zeile + .zeile { border-top: 1px solid var(--linie); }
+  .zeile .wert { margin-left: auto; text-align: right; white-space: nowrap; padding-left: 8px; }
+  .punkt { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--leise); }
+  .punkt.gut { background: var(--gut); } .punkt.mittel { background: var(--orange); } .punkt.schlecht { background: var(--rot); }
+  .check { border-top: 1px solid var(--linie); padding: 6px 0; }
+  .check:first-of-type { border-top: 0; }
+  .check label { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+  .check input { width: 24px; height: 24px; flex: none; accent-color: var(--akzent); }
+  .check.fertig .titel { color: var(--leise); text-decoration: line-through; }
+  details { margin: 0 0 4px 36px; font-size: .93rem; color: var(--leise); }
+  summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; color: var(--akzent); font-weight: 600; }
+  .anim { position: relative; height: 6px; margin-top: 8px; }
+  .anim span { position: absolute; top: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--akzent); left: 0; }
+  a { color: var(--akzent); }
+  .versteckt { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nova Leistung</h1>
+  <p class="leise">Fortnite flüssiger – läuft einfach in Chrome, ohne Installation. Webseiten dürfen weder die Temperatur
+    lesen noch etwas am Handy umstellen. Darum misst Nova die <b>Rechenleistung</b> (wird das Handy heiß, bremst es,
+    und der Wert sinkt) und führt dich durch die Einstellungen.</p>
+
+  <!-- Leistungs-Test -->
+  <section class="karte" aria-labelledby="t-test">
+    <h2 id="t-test">Leistungs-Test (bremst das Handy?)</h2>
+    <p class="leise" id="test-hilfe">Einmal messen, wenn das Handy <b>kalt</b> ist – das wird dein 100 %. Nach einer Runde
+      Fortnite nochmal messen: Sinkt der Wert, bremst das Handy wegen Hitze, und die FPS gehen runter.</p>
+    <div id="ergebnis" class="versteckt">
+      <div class="gross" id="prozent">–</div>
+      <span class="chip" id="status"></span>
+      <div class="balken" aria-hidden="true"><div id="balken"></div></div>
+      <p id="rat"></p>
+    </div>
+    <div class="balken versteckt" id="fortschritt-rahmen" aria-hidden="true"><div id="fortschritt"></div></div>
+    <button id="messen">Jetzt messen (ca. 4 Sekunden)</button>
+    <p class="leise">Während der Messung nicht wegwechseln. Auch der Energiesparmodus senkt den Wert.</p>
+    <ul class="verlauf" id="verlauf"></ul>
+    <div class="reihe"><button class="zweit versteckt" id="zuruecksetzen">Messungen löschen</button></div>
+  </section>
+
+  <!-- Handy jetzt -->
+  <section class="karte" aria-labelledby="t-handy">
+    <h2 id="t-handy">Handy jetzt</h2>
+    <div class="zeile">
+      <span class="punkt" id="hz-punkt"></span>
+      <div><b>Bildschirm</b><div class="leise" id="hz-text">wird gemessen …</div></div>
+      <span class="wert gross" style="font-size:1.4rem" id="hz-wert"></span>
+    </div>
+    <div class="anim versteckt" id="hz-bahn" aria-hidden="true"><span id="hz-anim"></span></div>
+    <div class="zeile versteckt" id="akku-zeile">
+      <span class="punkt" id="akku-punkt"></span>
+      <div><b>Akku</b><div class="leise" id="akku-text"></div></div>
+      <span class="wert gross" style="font-size:1.4rem" id="akku-wert"></span>
+    </div>
+    <div class="reihe"><button class="zweit" id="hz-neu">Bildschirm nochmal messen</button></div>
+  </section>
+
+  <!-- Checkliste -->
+  <section class="karte" aria-labelledby="t-check">
+    <h2 id="t-check">Checkliste vor dem Spielen</h2>
+    <p class="leise"><b id="check-zahl">0 von 0</b> erledigt – Häkchen werden auf diesem Handy gespeichert.</p>
+    <div id="checkliste"></div>
+    <div class="reihe"><button class="zweit" id="check-leer">Alle Häkchen entfernen</button></div>
+  </section>
+
+  <!-- Ruckelt trotzdem -->
+  <section class="karte" aria-labelledby="t-cloud">
+    <h2 id="t-cloud">Ruckelt es trotzdem?</h2>
+    <p>Fortnite gibt es kostenlos über <b>Xbox Cloud Gaming</b> im Browser. Dann rechnet ein Server mit starker
+      Grafikkarte, und das Handy zeigt nur das Bild. Braucht gutes WLAN.</p>
+    <p><a href="https://www.xbox.com/play" target="_blank" rel="noopener">xbox.com/play öffnen</a></p>
+  </section>
+
+  <p class="leise">Tipp: In Chrome ⋮ → „Zum Startbildschirm hinzufügen“ – dann ist Nova Leistung mit einem Tipp da.</p>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const lies = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+  const schreib = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* privat/voll – egal */ } };
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const uhrzeit = t => new Date(t).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+
+  // ---------------------------------------------------------------- Leistungs-Test
+  // Feste Rechenarbeit, gezählt pro Sekunde. Wird das Handy heiß, taktet der Chip runter → weniger Runden.
+  let senke = 0;
+  function rechne(ms) {
+    const ende = performance.now() + ms;
+    const feld = new Float64Array(2048);
+    let runden = 0, x = 0x2545F491;
+    do {
+      for (let i = 0; i < 2048; i++) {
+        x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+        feld[i] = Math.sqrt((x >>> 0) + feld[(i * 7) & 2047]) * 0.5;
+      }
+      runden++;
+    } while (performance.now() < ende);
+    senke += feld[runden & 2047];
+    return runden * 1000 / ms;
+  }
+
+  function bewertung(pr) {
+    if (pr >= 90) return { k: 'gut', text: 'Volle Leistung', rat: 'Kühl genug – perfekt zum Zocken.' };
+    if (pr >= 78) return { k: 'gelb', text: 'Bremst etwas', rat: 'Das Handy wird warm. Hülle ab und nicht laden, dann hält es länger durch.' };
+    if (pr >= 62) return { k: 'orange', text: 'Bremst deutlich', rat: 'Jetzt sinken die FPS. 2–3 Minuten Pause (Hülle ab, Display aus), dann nochmal messen.' };
+    return { k: 'rot', text: 'Bremst stark', rat: 'Das Handy ist zu heiß. 5 Minuten Pause, nicht laden, nicht in der Sonne liegen lassen.' };
+  }
+
+  function zeigeErgebnis(m, kalt, erste, alt) {
+    $('ergebnis').classList.remove('versteckt');
+    const pr = Math.min(100, Math.round(m.p / kalt * 100));
+    const b = bewertung(pr);
+    $('prozent').textContent = pr + ' %';
+    $('prozent').className = 'gross s-' + b.k;
+    $('status').textContent = b.text;
+    $('status').className = 'chip b-' + b.k;
+    $('balken').style.width = pr + '%';
+    $('balken').style.background = 'var(--' + b.k + ')';
+    $('rat').textContent = erste
+      ? 'Erste Messung gespeichert (' + m.p + ' Punkte) – das ist jetzt dein 100 %. Am besten war das Handy dabei kalt. Nach einer Runde Fortnite nochmal messen.'
+      : (alt ? 'Letzte Messung (' + uhrzeit(m.t) + '): ' : '') + m.p + ' Punkte von ' + kalt + ' (kalt). ' + b.rat;
+  }
+
+  function zeigeVerlauf() {
+    const verlauf = lies('verlauf', []);
+    const kalt = lies('kalt', 0);
+    const ul = $('verlauf');
+    ul.textContent = '';
+    for (const m of verlauf.slice().reverse()) {
+      const li = document.createElement('li');
+      const pr = Math.min(100, Math.round(m.p / kalt * 100));
+      const a = document.createElement('span'); a.textContent = uhrzeit(m.t);
+      const b = document.createElement('span'); b.textContent = pr + ' %'; b.className = 's-' + bewertung(pr).k;
+      li.append(a, b);
+      ul.append(li);
+    }
+    $('zuruecksetzen').classList.toggle('versteckt', verlauf.length === 0);
+  }
+
+  async function messen() {
+    const knopf = $('messen');
+    knopf.disabled = true;
+    knopf.textContent = 'Misst … nicht wegwechseln';
+    $('fortschritt-rahmen').classList.remove('versteckt');
+    $('fortschritt').style.width = '0%';
+    let abgebrochen = false;
+    const weg = () => { if (document.hidden) abgebrochen = true; };
+    document.addEventListener('visibilitychange', weg);
+    try {
+      await pause(60);
+      rechne(400);                                  // aufwärmen: Chip auf Touren bringen
+      const werte = [];
+      for (let i = 0; i < 6 && !abgebrochen; i++) {
+        await pause(40);                            // Bildschirm kurz atmen lassen
+        werte.push(rechne(500));
+        $('fortschritt').style.width = Math.round((i + 1) / 6 * 100) + '%';
+      }
+      if (abgebrochen) {
+        $('rat').textContent = 'Messung abgebrochen – bitte in Chrome bleiben, bis sie fertig ist.';
+        $('ergebnis').classList.remove('versteckt');
+        return;
+      }
+      werte.sort((a, b) => a - b);
+      const p = Math.round((werte[2] + werte[3]) / 2 / 100);   // Median, in handliche Punkte
+      const kaltVorher = lies('kalt', 0);
+      const kalt = Math.max(kaltVorher, p);                     // bester Wert = kalt
+      schreib('kalt', kalt);
+      const verlauf = lies('verlauf', []);
+      const m = { t: Date.now(), p };
+      verlauf.push(m);
+      schreib('verlauf', verlauf.slice(-12));
+      zeigeErgebnis(m, kalt, kaltVorher === 0);
+      zeigeVerlauf();
+    } finally {
+      document.removeEventListener('visibilitychange', weg);
+      knopf.disabled = false;
+      knopf.textContent = 'Nochmal messen';
+      $('fortschritt-rahmen').classList.add('versteckt');
+    }
+  }
+
+  $('messen').addEventListener('click', messen);
+  $('zuruecksetzen').addEventListener('click', () => {
+    if (!confirm('Alle Messungen löschen? Die nächste Messung wird dann dein neuer 100 %-Wert.')) return;
+    schreib('kalt', 0); schreib('verlauf', []);
+    $('ergebnis').classList.add('versteckt');
+    $('messen').textContent = 'Jetzt messen (ca. 4 Sekunden)';
+    zeigeVerlauf();
+  });
+
+  // ---------------------------------------------------------------- Bildschirm-Hz
+  function messeHz() {
+    const punkt = $('hz-anim');
+    $('hz-bahn').classList.remove('versteckt');
+    const breite = punkt.parentElement.clientWidth - 6;
+    $('hz-text').textContent = 'wird gemessen …';
+    $('hz-wert').textContent = '';
+    return new Promise(fertig => {
+      let start = 0, bilder = 0;
+      const bild = t => {
+        if (!start) start = t; else bilder++;
+        punkt.style.transform = 'translateX(' + ((t - start) / 1200 * breite) + 'px)';
+        if (t - start < 1200) requestAnimationFrame(bild);
+        else { $('hz-bahn').classList.add('versteckt'); fertig(bilder * 1000 / (t - start)); }
+      };
+      requestAnimationFrame(bild);
+    });
+  }
+
+  async function zeigeHz() {
+    const hz = await messeHz();
+    const stufe = hz >= 100 ? 120 : hz >= 80 ? 90 : 60;
+    $('hz-wert').textContent = stufe + ' Hz';
+    if (stufe >= 90) {
+      $('hz-punkt').className = 'punkt gut';
+      $('hz-text').textContent = 'Flüssiges Display ist an.';
+    } else {
+      $('hz-punkt').className = 'punkt mittel';
+      $('hz-text').textContent = 'Läuft nur mit 60 Hz. Wenn dein Handy mehr kann: „Flüssiges Display“ an '
+        + '(Einstellungen → Display) und Energiesparmodus aus. Manchmal bleibt Chrome selbst bei 60 Hz – dann gilt der Wert nicht für Fortnite.';
+    }
+  }
+  $('hz-neu').addEventListener('click', zeigeHz);
+
+  // ---------------------------------------------------------------- Akku
+  if (navigator.getBattery) {
+    navigator.getBattery().then(akku => {
+      const zeige = () => {
+        $('akku-zeile').classList.remove('versteckt');
+        const pr = Math.round(akku.level * 100);
+        $('akku-wert').textContent = pr + ' %';
+        if (akku.charging) {
+          $('akku-punkt').className = 'punkt mittel';
+          $('akku-text').textContent = 'Lädt gerade – beim Zocken lieber abstecken, Laden macht zusätzlich heiß.';
+        } else if (pr < 20) {
+          $('akku-punkt').className = 'punkt mittel';
+          $('akku-text').textContent = 'Wenig Akku – der Energiesparmodus kann von allein angehen und bremst dann.';
+        } else {
+          $('akku-punkt').className = 'punkt gut';
+          $('akku-text').textContent = 'Lädt nicht – gut, so bleibt es kühler.';
+        }
+      };
+      zeige();
+      akku.addEventListener('chargingchange', zeige);
+      akku.addEventListener('levelchange', zeige);
+    }).catch(() => {});
+  }
+
+  // ---------------------------------------------------------------- Checkliste
+  const PUNKTE = [
+    ['spar', 'Energiesparmodus ist aus', 'Von oben wischen → Schnelleinstellungen: „Energiesparmodus“ muss aus sein. Oder Einstellungen → Akku → Energiesparmodus.'],
+    ['hz', '„Flüssiges Display“ ist an', 'Einstellungen → Display → „Flüssiges Display“ einschalten. Ohne das gehen keine 90/120 FPS.'],
+    ['laden', 'Ladekabel ist ab', 'Laden beim Spielen macht das Handy heiß – dann bremst es. Lieber vorher laden.'],
+    ['huelle', 'Hülle ab, Handy liegt nicht in der Sonne', 'Die Hülle hält die Wärme drin. Nicht unter der Decke oder in der Sonne spielen.'],
+    ['neu', 'Handy neu gestartet (vor langen Runden)', 'Ein/Aus-Taste lange drücken → „Neu starten“. Räumt den Arbeitsspeicher am gründlichsten auf.'],
+    ['platz', 'Mindestens 10 GB Speicher frei', 'Einstellungen → Speicher. Alte Videos oder Apps löschen, die keiner mehr braucht.'],
+    ['qual', 'Fortnite: Grafikqualität Niedrig oder Mittel', 'In Fortnite: Einstellungen → Video/Grafik. Die Namen sind je nach Version etwas anders.'],
+    ['aufl', 'Fortnite: 3D-Auflösung etwas runter (z. B. 75 %)', 'Bringt oft am meisten FPS und sieht trotzdem gut aus.'],
+    ['fps', 'Fortnite: FPS-Limit auf den höchsten Wert', 'Welche Werte es gibt, legt Epic für jedes Handy fest. Den höchsten nehmen, der angeboten wird.'],
+    ['zeigen', 'FPS-Anzeige an', 'In Fortnite „FPS anzeigen“ einschalten – oder beim Pixel: Einstellungen → Apps → Spieleinstellungen → Game Dashboard.'],
+  ];
+  function zeigeCheckliste() {
+    const erledigt = new Set(lies('checks', []));
+    const box = $('checkliste');
+    box.textContent = '';
+    for (const [id, titel, wie] of PUNKTE) {
+      const div = document.createElement('div');
+      div.className = 'check' + (erledigt.has(id) ? ' fertig' : '');
+      const label = document.createElement('label');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = erledigt.has(id);
+      cb.addEventListener('change', () => {
+        const s = new Set(lies('checks', []));
+        cb.checked ? s.add(id) : s.delete(id);
+        schreib('checks', [...s]);
+        div.classList.toggle('fertig', cb.checked);
+        zaehle();
+      });
+      const t = document.createElement('span'); t.className = 'titel'; t.textContent = titel;
+      label.append(cb, t);
+      const det = document.createElement('details');
+      const sum = document.createElement('summary'); sum.textContent = 'So geht’s';
+      const p = document.createElement('p'); p.textContent = wie;
+      det.append(sum, p);
+      div.append(label, det);
+      box.append(div);
+    }
+    zaehle();
+  }
+  function zaehle() {
+    const n = lies('checks', []).filter(id => PUNKTE.some(p => p[0] === id)).length;
+    $('check-zahl').textContent = n + ' von ' + PUNKTE.length;
+  }
+  $('check-leer').addEventListener('click', () => { schreib('checks', []); zeigeCheckliste(); });
+
+  // ---------------------------------------------------------------- Start
+  zeigeCheckliste();
+  zeigeVerlauf();
+  const verlauf = lies('verlauf', []);
+  if (verlauf.length) {
+    zeigeErgebnis(verlauf[verlauf.length - 1], lies('kalt', 1) || 1, false, true);
+    $('messen').textContent = 'Nochmal messen';
+  }
+  zeigeHz();
+})();
+</script>
+</body>
+</html>

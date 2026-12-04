@@ -6,6 +6,9 @@ Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 - **Nova Leistung** (`handy-leistung/`): Android-App für flüssigeres Zocken – Check vor dem Spielen (Energiesparen,
   Hitze, Laden, Bildschirm-Hz, Speicher, RAM), Live-Hitze mit Androids Drossel-Status, Fortnite/Roblox starten mit
   Hitze-Anzeige über dem Spiel und Bericht der letzten Runde. APK unter Releases → `nova-leistung`.
+- **Nova Leistung Web** (`handy-leistung/web/`): dieselbe Hilfe ohne Installation in Chrome (für Handys mit Family Link) –
+  Leistungs-Test statt Temperatur (kalt = 100 %, sinkt bei Hitze), Bildschirm-Hz, Akku, Checkliste.
+  Unter https://schokoboss.github.io/ki-agent/leistung/.
 
 ## 25.11.2026
 - **Nova Lauf** (`handy-lauf/`): eigene Android-App, die in Roblox den Joystick nach vorne hält (wie W gedrückt

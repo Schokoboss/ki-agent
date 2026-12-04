@@ -7,6 +7,14 @@ Hitze-Anzeige über Fortnite oder Roblox.
 dürfen Apps nicht einmal andere Apps schließen). Was wirklich FPS bringt: das Handy kühl halten und die richtigen
 Einstellungen. Genau dabei hilft Nova Leistung.
 
+## Web-Version (ohne Installation)
+
+**https://schokoboss.github.io/ki-agent/leistung/** – läuft einfach in Chrome, auch auf Handys mit Family Link, auf
+denen „Apps aus unbekannten Quellen“ gesperrt ist. Webseiten dürfen keine Temperatur lesen, deshalb misst sie die
+**Rechenleistung**: einmal kalt messen (= 100 %), nach einer Runde Fortnite nochmal – sinkt der Wert, bremst das Handy
+wegen Hitze. Dazu: Bildschirm-Hz (60/90/120), Akku/Laden, Checkliste mit „So geht's“ und Xbox Cloud Gaming.
+Quelle: `web/`, veröffentlicht von `.github/workflows/handy-leistung-web.yml` nach `gh-pages/leistung/`.
+
 ## Installieren
 
 1. Am Handy in Chrome öffnen:
