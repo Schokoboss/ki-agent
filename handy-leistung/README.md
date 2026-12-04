@@ -1,0 +1,34 @@
+# Nova Leistung – flüssiger zocken auf dem Handy
+
+Android-App für das Pixel: prüft vor dem Spielen alles, was die FPS drückt, und zeigt beim Spielen eine kleine
+Hitze-Anzeige über Fortnite oder Roblox.
+
+**Ehrlich vorweg:** Keine App kann den Chip schneller machen, „Booster“ tun meistens gar nichts (seit Android 14
+dürfen Apps nicht einmal andere Apps schließen). Was wirklich FPS bringt: das Handy kühl halten und die richtigen
+Einstellungen. Genau dabei hilft Nova Leistung.
+
+## Installieren
+
+1. Am Handy in Chrome öffnen:
+   **https://github.com/Schokoboss/ki-agent/releases/download/nova-leistung/NovaLeistung.apk**
+2. Antippen → „Installieren“ (Chrome einmal erlauben, Apps zu installieren; bei Play Protect „Trotzdem installieren“).
+3. Beim ersten „Fortnite starten“ fragt die App nach **„Über anderen Apps einblenden“** – das braucht die Hitze-Anzeige.
+
+## Was die App macht
+
+- **Hitze jetzt:** Akku-Temperatur, ob Android schon bremst, und die **Hitze-Last** (bei 100 % bremst das Handy stark).
+- **Check vor dem Spielen:** Energiesparmodus, Temperatur, Laden, Akku, Bildschirm-Hz (60 statt 120 Hz =
+  „Flüssiges Display“ aus), freier Speicher, freier Arbeitsspeicher – mit Knopf direkt zur passenden Einstellung.
+- **Fortnite/Roblox starten mit Hitze-Anzeige:** kleine Pille im Spiel (`🌡 38° kühl/warm/zu warm/heiß`).
+  Wird es zu warm, warnt sie deutlich („zu warm – FPS sinken“). Antippen = Details, ziehen = verschieben,
+  lange drücken = aus. Beenden geht auch über die Benachrichtigung.
+- **Letzte Runde:** Dauer, höchste Temperatur, ab welcher Minute es zu warm wurde – plus Tipp.
+- Tipps für die Fortnite-Grafik und Xbox Cloud Gaming (Fortnite kostenlos im Browser, rechnet auf einem Server).
+
+## Technik
+
+- `Messung.java`: Akku-Temperatur (`ACTION_BATTERY_CHANGED`), `PowerManager.getCurrentThermalStatus()` und
+  `getThermalHeadroom()`; daraus die Stufe kühl/warm/zu warm/heiß.
+- `HitzeDienst.java`: Vordergrund-Dienst (`specialUse`) mit `TYPE_APPLICATION_OVERLAY`-Pille, misst alle 2 s.
+- `Runde.java`: Bericht der letzten Runde. `MainActivity.java`: Check, Live-Anzeige, Spiele starten.
+- Gebaut wird auf GitHub (`.github/workflows/handy-leistung-apk.yml`) bei jeder Änderung in `handy-leistung/`.

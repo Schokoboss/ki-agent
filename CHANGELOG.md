@@ -2,6 +2,11 @@
 
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
+## 04.12.2026
+- **Nova Leistung** (`handy-leistung/`): Android-App für flüssigeres Zocken – Check vor dem Spielen (Energiesparen,
+  Hitze, Laden, Bildschirm-Hz, Speicher, RAM), Live-Hitze mit Androids Drossel-Status, Fortnite/Roblox starten mit
+  Hitze-Anzeige über dem Spiel und Bericht der letzten Runde. APK unter Releases → `nova-leistung`.
+
 ## 25.11.2026
 - **Nova Lauf** (`handy-lauf/`): eigene Android-App, die in Roblox den Joystick nach vorne hält (wie W gedrückt
   halten) – schwebender Knopf im Spiel, Joystick-Platz einstellbar, Schutz gegen AFK-Kick, stoppt beim App-Wechsel.
