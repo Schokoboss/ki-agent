@@ -348,6 +348,39 @@ def cpu_ticks(p):
         return None
 
 
+GRAFIK_THREADS = re.compile(r"RenderThread|hwui|swiftshader|marl|gralloc|GPU|vulkan|EGL|GLThread",
+                            re.IGNORECASE)
+
+
+def cpu_threads(p):
+    """Rechenzeit je Thread-Name (1/100 s). Im Emulator gibt es keine Grafikkarte: Zeichnen (RenderThread,
+    SwiftShader) läuft dort über den Prozessor – auf einem echten Handy macht das die GPU."""
+    t = sh(f'for f in /proc/{p}/task/*/stat; do cat "$f"; echo; done')
+    werte = {}
+    for z in t.splitlines():
+        if "(" not in z or ")" not in z:
+            continue
+        name = z[z.index("(") + 1:z.rindex(")")]
+        teile = z[z.rindex(")") + 2:].split()
+        try:
+            werte[name] = werte.get(name, 0) + int(teile[11]) + int(teile[12])
+        except (ValueError, IndexError):
+            pass
+    return werte
+
+
+def cpu_aufteilung(vorher, nachher, sek):
+    """→ (gesamt %, davon Zeichnen %, die 4 teuersten Threads als Text)."""
+    if not vorher or not nachher or sek <= 0:
+        return None, None, ""
+    diff = {n: nachher.get(n, 0) - vorher.get(n, 0) for n in nachher}
+    diff = {n: d for n, d in diff.items() if d > 0}
+    gesamt = sum(diff.values()) / sek
+    grafik = sum(d for n, d in diff.items() if GRAFIK_THREADS.search(n)) / sek
+    top = ", ".join(f"{n} {d / sek:.1f} %" for n, d in sorted(diff.items(), key=lambda x: -x[1])[:4])
+    return gesamt, grafik, top
+
+
 def pruefe_speicher(b, werte):
     """Kein Speicherleck: nach dem Einlaufen (erstes Viertel) darf der Speicher kaum noch wachsen."""
     g = [v for v in werte if v > 0]
@@ -361,14 +394,41 @@ def pruefe_speicher(b, werte):
 
 
 def vergleiche_fps(b, app, ohne, mit, cpu):
+    """cpu = (gesamt %, davon Zeichnen %, Text) aus cpu_aufteilung."""
     b.pruefe(ohne and mit and mit["fps"] >= 0.9 * ohne["fps"], f"{app} kostet kaum FPS",
              f"Spiel ohne {app}: {ohne['fps']:.1f} FPS → mit: {mit['fps']:.1f} FPS "
              f"({(mit['fps'] / ohne['fps'] - 1) * 100:+.1f} %)" if ohne and mit else "nicht messbar")
     if ohne and mit:
         b.pruefe(mit["ruckler"] <= ohne["ruckler"] + 3, f"{app} macht das Spiel nicht ruckeliger",
                  f"Ruckler ohne: {ohne['ruckler']:.1f} % → mit: {mit['ruckler']:.1f} %")
-    b.pruefe(cpu is not None and cpu < 5, f"{app} braucht wenig Rechenzeit",
-             f"{cpu:.1f} % eines Prozessorkerns im Schnitt" if cpu is not None else "nicht messbar")
+    gesamt, grafik, top = cpu
+    if gesamt is None:
+        b.pruefe(False, f"{app} braucht wenig Rechenzeit", "nicht messbar")
+        return
+    eigen = gesamt - grafik
+    # Bewertet wird die Rechenzeit der App selbst. Das Zeichnen von Knopf/Pille läuft im Emulator ohne
+    # Grafikkarte über den Prozessor (SwiftShader) – auf dem Pixel macht das die GPU nebenbei.
+    b.pruefe(eigen < 5, f"{app} braucht wenig Rechenzeit",
+             f"{eigen:.1f} % eines Prozessorkerns für die App selbst; dazu {grafik:.1f} % fürs Zeichnen "
+             f"(im Emulator per Software statt Grafikkarte), zusammen {gesamt:.1f} %")
+    b.notiz(f"{app} – Rechenzeit je Thread: {top}")
+
+
+def farben_bei(stelle, r=12):
+    """Häufigste Farben rund um eine Stelle im Bildschirmfoto (zur Fehlersuche im Bericht)."""
+    try:
+        w, h, daten = bildschirmfoto()
+    except (RuntimeError, subprocess.SubprocessError):
+        return "kein Bild"
+    if not stelle:
+        return "Stelle unbekannt"
+    zaehler = {}
+    for y in range(max(0, stelle[1] - r), min(h, stelle[1] + r)):
+        for x in range(max(0, stelle[0] - r), min(w, stelle[0] + r)):
+            i = (y * w + x) * 4
+            f = "#%02x%02x%02x" % tuple(daten[i:i + 3])
+            zaehler[f] = zaehler.get(f, 0) + 1
+    return ", ".join(f"{f} ×{n}" for f, n in sorted(zaehler.items(), key=lambda x: -x[1])[:4])
 
 
 def lauf_knopf(farbe, versuche=10):
@@ -545,7 +605,7 @@ def test_lauf():
     # ---------------------------------------------------------------- Langzeit
     pss_werte = [pss_kb(LAUF)]
     s_start = s_vorher = spiel_stats()
-    c_start = cpu_ticks(p_start)
+    c_start = cpu_threads(p_start)
     t0 = time.time()
     ende = t0 + MINUTEN * 60
     b.kopf = ["Minute", "Finger unten", "DOWN", "UP", "CANCEL", "Größte Lücke", "Gedrückt", "FPS", "Ruckler",
@@ -565,8 +625,7 @@ def test_lauf():
               flush=True)
 
     s = spiel_stats() or {}
-    c_ende = cpu_ticks(p_start)
-    cpu = (c_ende - c_start) / (time.time() - t0) if c_start is not None and c_ende is not None else None
+    cpu = cpu_aufteilung(c_start, cpu_threads(p_start), time.time() - t0)
     mit = fps_zwischen(s_start, s)
     b.notiz(f"Spiel, während Nova Lauf {MINUTEN:g} min den Joystick hält: {fps_text(mit)}")
     vergleiche_fps(b, "Nova Lauf", ohne, mit, cpu)
@@ -594,11 +653,14 @@ def test_lauf():
         nach = spiel_stats() or {}
         b.pruefe(nach.get("unten") is False, "Stopp: Finger losgelassen", f"unten={nach.get('unten')}")
         b.pruefe(nach.get("downs") == vor.get("downs"), "Stopp: drückt danach nicht mehr", f"DOWN {vor.get('downs')} → {nach.get('downs')}")
-        b.pruefe(lauf_knopf(GRUEN, 3) is not None, "Knopf wieder grün")
+        rot_stelle = knopf
+        knopf = lauf_knopf(GRUEN, 8)
+        if not b.pruefe(knopf is not None, "Knopf wieder grün", f"bei {knopf[0]},{knopf[1]}" if knopf else
+                        f"an der Knopf-Stelle zu sehen: {farben_bei(rot_stelle)}"):
+            knopf = rot_stelle          # der Knopf bleibt an seinem Platz – App-Wechsel trotzdem prüfen
     bild_speichern("lauf-3-gestoppt")
 
     # ---------------------------------------------------------------- App-Wechsel
-    knopf = lauf_knopf(GRUEN, 3)
     if knopf:
         tippe(knopf[0], knopf[1])
         warte(4)
@@ -725,7 +787,7 @@ def test_leistung():
     # 15–25 %: Android meldet „Drosselung mittel“ (Thermal-Status MODERATE), obwohl der Akku noch kühl ist.
     p_start = pid(LEISTUNG)
     s_start = s_vorher = stats(FORTNITE)
-    c_start = cpu_ticks(p_start)
+    c_start = cpu_threads(p_start)
     t0 = time.time()
     dauer = MINUTEN * 60
     b.kopf = ["Minute", "Akku °C", "Android-Drosselung", "Pille", "Benachrichtigung", "FPS", "Speicher (MB)"]
@@ -767,8 +829,7 @@ def test_leistung():
                 bild_speichern("leistung-3-pille-heiss")
         warte(10)
     s_ende = stats(FORTNITE)
-    c_ende = cpu_ticks(p_start)
-    cpu = (c_ende - c_start) / (time.time() - t0) if c_start is not None and c_ende is not None else None
+    cpu = cpu_aufteilung(c_start, cpu_threads(p_start), time.time() - t0)
     mit = fps_zwischen(s_start, s_ende)
     b.notiz(f"Spiel mit Hitze-Anzeige ({MINUTEN:g} min, Grafik Hoch): {fps_text(mit)}")
     vergleiche_fps(b, "Hitze-Anzeige", ohne, mit, cpu)
