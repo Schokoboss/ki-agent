@@ -2,6 +2,8 @@
 // Misst LANGZEIT_MINUTEN lang alle ~15 s wie ein Handy (Pixel 7). Im mittleren Drittel wird die CPU
 // künstlich auf die Hälfte gebremst – so, als wäre das Handy heiß. Prüft: Erkennt die Seite das Bremsen?
 // Gibt es Fehlalarme, wenn nichts bremst? Wie stark schwanken die Messungen? Gibt es JavaScript-Fehler?
+// Danach läuft einmal der FPS-Test (3D-Szene, ca. 30 s). Ohne Grafikchip rechnet Chromium das Bild in Software –
+// die FPS-Zahlen sind hier also winzig; geprüft wird nur, dass der Test durchläuft und ein Ergebnis zeigt.
 //
 //   node handy-tests/web-langzeit.js            (SEITE_URL, LANGZEIT_MINUTEN, ERGEBNIS optional)
 const fs = require('fs');
@@ -43,6 +45,24 @@ async function messe(seite) {
   }, Date.now() - t);
 }
 
+/** Startet den FPS-Test und wartet, bis die 3D-Bühne wieder zu ist. */
+async function fpsTest(seite) {
+  const t = Date.now();
+  await seite.click('#fps-start');                  // öffnet die Bühne sofort
+  await seite.waitForFunction(() => !document.body.classList.contains('buehne-offen') && !document.getElementById('fps-start').disabled,
+    null, { timeout: 120000, polling: 500 });
+  return seite.evaluate(dauer => {
+    const m = document.getElementById('fps-meldung');
+    return {
+      meldung: m.classList.contains('versteckt') ? '' : m.textContent.trim(),
+      zeilen: [...document.querySelectorAll('#fps-tabelle tr')].map(tr => [...tr.cells].map(td => td.textContent.trim())),
+      gespeichert: JSON.parse(localStorage.getItem('fpsTest') || 'null'),
+      dauer,
+    };
+  }, Date.now() - t);
+}
+const fpsZeilen = seite => seite.$$eval('#fps-tabelle tr', z => z.length);
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
 
@@ -55,7 +75,8 @@ async function messe(seite) {
     pruefe(false, 'Online-Seite erreichbar', String(e));
   }
 
-  const browser = await chromium.launch();
+  // Ohne Grafikchip braucht WebGL Chromiums Software-Grafik (SwiftShader) – neuere Versionen schalten sie nur so ein.
+  const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
   const kontext = await browser.newContext({ ...devices['Pixel 7'], locale: 'de-DE' });
   const seite = await kontext.newPage();
   const jsFehler = [];
@@ -94,6 +115,25 @@ async function messe(seite) {
   if (gebremst) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await seite.screenshot({ path: path.join(OUT, 'web-ende.png'), fullPage: false });
 
+  // 3b) FPS-Test (3D-Szene wie Fortnite) einmal – ca. 30 s
+  if (!(await seite.$('#fps-start'))) {
+    pruefe(false, 'FPS-Test ist auf der Seite', 'kein Knopf #fps-start gefunden');
+  } else {
+    try {
+      const f = await fpsTest(seite);
+      const werte = (f.gespeichert && f.gespeichert.werte) || [];
+      const zahlen = werte.every(w => Number.isFinite(w.fps) && w.fps > 0 && Number.isFinite(w.ruckler));
+      pruefe(!f.meldung && f.zeilen.length === 4 && werte.length === 4 && zahlen, 'FPS-Test läuft durch und zeigt ein Ergebnis',
+        f.meldung || `${f.zeilen.map(z => `${z[0]} ${z[1]} FPS`).join(' · ')} in ${(f.dauer / 1000).toFixed(0)} s`);
+      if (werte.length) notizen.push('FPS-Test (Software-Grafik ohne Grafikchip, darum sehr niedrig): '
+        + werte.map(w => `${w.stufe} ${w.fps} FPS / ${w.ruckler} % Ruckler`).join(', '));
+      const karte = await seite.$('section[aria-labelledby="t-fps"]');
+      if (karte) await karte.screenshot({ path: path.join(OUT, 'web-fps.png') });
+    } catch (e) {
+      pruefe(false, 'FPS-Test läuft durch und zeigt ein Ergebnis', String(e).split('\n')[0]);
+    }
+  }
+
   // 4) Auswertung
   const normal = zeilen.filter((z, i) => !z.gebremst && i > 0);          // erste = Bezugswert
   const langsam = zeilen.filter(z => z.gebremst);
@@ -127,6 +167,10 @@ async function messe(seite) {
   await seite.reload({ waitUntil: 'networkidle' });
   const rat = await seite.textContent('#rat');
   pruefe(/Letzte Messung/.test(rat), 'Nach dem Neuladen steht die letzte Messung da', rat.slice(0, 80));
+  if (await seite.$('#fps-tabelle')) {
+    const n = await fpsZeilen(seite);
+    pruefe(n === 4, 'Nach dem Neuladen steht das FPS-Ergebnis da', `${n} Zeilen`);
+  }
   pruefe(jsFehler.length === 0, 'Keine JavaScript-Fehler', jsFehler.slice(0, 3).join(' | '));
   await browser.close();
 
