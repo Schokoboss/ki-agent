@@ -168,15 +168,23 @@ def tippe(x, y):
 # --------------------------------------------------------------------------- Oberfläche (uiautomator)
 
 def ui_knoten():
-    for _ in range(3):
-        sh("uiautomator dump /sdcard/ui.xml", timeout=60)
-        t = sh("cat /sdcard/ui.xml")
+    """Bedienelemente auf dem Bildschirm (uiautomator). Unter Volllast meldet uiautomator manchmal einen Fehler
+    (z. B. „could not get idle state“) oder hängt – dann bis zu viermal neu versuchen und den Grund ausgeben."""
+    grund = ""
+    for versuch in range(4):
+        try:
+            sh("rm -f /sdcard/ui.xml")
+            grund = sh("uiautomator dump /sdcard/ui.xml", timeout=90).strip()
+            t = sh("cat /sdcard/ui.xml")
+        except subprocess.TimeoutExpired:
+            grund, t = "uiautomator antwortet nicht (90 s)", ""
         if "<hierarchy" in t:
             try:
                 return ET.fromstring(t[t.index("<?xml"):] if "<?xml" in t else t).iter("node")
             except ET.ParseError:
-                pass
-        warte(1)
+                grund = "ui.xml unvollständig"
+        warte(2 + versuch * 2)
+    print(f"uiautomator: keine Bedienelemente lesbar ({grund[:200]}) – vorne: {vorne()}", flush=True)
     return iter(())
 
 
@@ -872,19 +880,27 @@ def test_leistung():
     warte(4)
     bild_speichern("leistung-1-app")
     texte = alle_texte(6)
+    if not texte:
+        # Nichts lesbar (uiautomator unter Volllast oder App nicht vorne): App nochmal nach vorne holen und neu lesen.
+        b.notiz(f"Beim ersten Lesen keine Texte (vorne: {vorne() or '?'}) – zweiter Versuch")
+        sh(f"am start -W -n {LEISTUNG}/.MainActivity", timeout=60)
+        warte(10)
+        texte = alle_texte(6)
     for erwartet, name in (("Energiesparmodus ist aus", "Check: Energiesparmodus aus erkannt"),
                            ("Lädt nicht", "Check: „lädt nicht“ erkannt"),
                            ("Temperatur gut", "Check: Temperatur 33 °C = gut")):
         treffer = [t for t in texte if erwartet in t]
-        b.pruefe(bool(treffer), name, treffer[0] if treffer else "nicht gefunden")
-    b.pruefe(not any("Fortnite nicht gefunden" in t for t in texte), "Check: Fortnite wird als installiert erkannt")
+        if not b.pruefe(bool(treffer), name, treffer[0] if treffer else "nicht gefunden") and texte:
+            print("Gelesene Texte:", " | ".join(texte[:25]), flush=True)
+    b.pruefe(bool(texte) and not any("Fortnite nicht gefunden" in t for t in texte), "Check: Fortnite wird als installiert erkannt",
+             "" if texte else "keine Texte lesbar")
     # Die Hz-Zeile gibt es nur auf Handys mit mehr als 60 Hz (z. B. 120 Hz) – sonst gibt es nichts einzustellen.
     hz_zeilen = [t for t in texte if re.search(r"\d+ Hz", t)]
     if max_hz() > 65:
         b.pruefe(bool(hz_zeilen), "Check: Bildschirm-Hz geprüft", hz_zeilen[0] if hz_zeilen else "nicht gefunden")
     else:
-        b.pruefe(not hz_zeilen, "Check: Hz-Zeile auf einem reinen 60-Hz-Bildschirm richtig weggelassen",
-                 hz_zeilen[0] if hz_zeilen else "Emulator kann nur 60 Hz")
+        b.pruefe(bool(texte) and not hz_zeilen, "Check: Hz-Zeile auf einem reinen 60-Hz-Bildschirm richtig weggelassen",
+                 hz_zeilen[0] if hz_zeilen else "Emulator kann nur 60 Hz" if texte else "keine Texte lesbar")
 
     # ---------------------------------------------------------------- Spiel starten
     ganz_nach_oben()

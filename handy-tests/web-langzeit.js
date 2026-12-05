@@ -2,7 +2,7 @@
 // Misst LANGZEIT_MINUTEN lang alle ~15 s wie ein Handy (Pixel 7). Im mittleren Drittel wird die CPU
 // künstlich auf die Hälfte gebremst – so, als wäre das Handy heiß. Prüft: Erkennt die Seite das Bremsen?
 // Gibt es Fehlalarme, wenn nichts bremst? Wie stark schwanken die Messungen? Gibt es JavaScript-Fehler?
-// Danach läuft einmal der FPS-Test (3D-Szene, ca. 40 s). Ohne Grafikchip rechnet Chromium das Bild in Software –
+// Danach laufen einmal der FPS-Test (3D-Szene, ca. 40 s) und der Langzeit-Modus (auf 40 s verkürzt). Ohne Grafikchip rechnet Chromium das Bild in Software –
 // die FPS-Zahlen sind hier also winzig; geprüft wird nur, dass der Test durchläuft und ein Ergebnis zeigt.
 //
 //   node handy-tests/web-langzeit.js            (SEITE_URL, LANGZEIT_MINUTEN, ERGEBNIS optional)
@@ -62,6 +62,31 @@ async function fpsTest(seite) {
   }, Date.now() - t);
 }
 const fpsZeilen = seite => seite.$$eval('#fps-tabelle tr', z => z.length);
+
+/** Langzeit-Test der Seite (?testdauer=… macht ihn kurz) starten; optional nach `beendenNach` ms selbst beenden. */
+async function langzeitTest(seite, stufe, beendenNach = 0) {
+  const t = Date.now();
+  await seite.click(`label[for="ls-${stufe}"]`);
+  await seite.click('#lang-start');
+  if (beendenNach) {
+    await seite.waitForTimeout(beendenNach);
+    await seite.click('#fps-stopp');
+  }
+  await seite.waitForFunction(() => !document.body.classList.contains('buehne-offen') && !document.getElementById('lang-start').disabled,
+    null, { timeout: 300000, polling: 500 });
+  return seite.evaluate(dauer => {
+    const m = document.getElementById('lang-meldung');
+    return {
+      meldung: m.classList.contains('versteckt') ? '' : m.textContent.trim(),
+      sichtbar: !document.getElementById('lang-ergebnis').classList.contains('versteckt'),
+      kacheln: [...document.querySelectorAll('#lang-zahlen .kennzahl')].map(k => [...k.children].map(c => c.textContent.trim()).join(' ')),
+      linie: (document.querySelector('#lang-diagramm path.linie') || { getAttribute: () => '' }).getAttribute('d'),
+      rat: [...document.querySelectorAll('#lang-rat p')].map(p => p.textContent),
+      gespeichert: JSON.parse(localStorage.getItem('langzeit') || 'null'),
+      dauer,
+    };
+  }, Date.now() - t);
+}
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -149,6 +174,49 @@ const fpsZeilen = seite => seite.$$eval('#fps-tabelle tr', z => z.length);
     }
   }
 
+  // 3c) Langzeit-Modus (5/10/20 min auf dem Handy) – hier mit ?testdauer=40 auf 40 Sekunden verkürzt
+  if (!(await seite.$('#lang-start'))) {
+    pruefe(false, 'Langzeit-Test ist auf der Seite', 'kein Knopf #lang-start gefunden');
+  } else {
+    try {
+      await seite.goto(ziel + (ziel.includes('?') ? '&' : '?') + 'testdauer=40', { waitUntil: 'load' });
+      const l = await langzeitTest(seite, 'niedrig');
+      const g = l.gespeichert || {};
+      const punkte = (l.linie.match(/[ML]/g) || []).length;
+      pruefe(!l.meldung && l.sichtbar && g.dauerSek === 40 && !g.abgebrochen && l.kacheln.length === 4 && punkte >= 4 && l.rat.length >= 2,
+        'Langzeit-Test läuft durch und zeigt Verlauf und Auswertung',
+        l.meldung || `${g.dauerSek} s gemessen in ${(l.dauer / 1000).toFixed(0)} s · ${l.kacheln.join(' | ')} · ${punkte} Punkte im Verlauf`);
+      notizen.push(`Langzeit-Test (40 s, Niedrig, Software-Grafik): ${(l.rat[0] || '').slice(0, 140)}`);
+      const karte = await seite.$('section[aria-labelledby="t-lang"]');
+      if (karte) await karte.screenshot({ path: path.join(OUT, 'web-langzeit.png') });
+
+      // Vorzeitig beenden: ab der Hälfte zeigt die Seite das bis dahin Gemessene
+      const b = await langzeitTest(seite, 'niedrig', 30000);
+      const gb = b.gespeichert || {};
+      pruefe(b.sichtbar && gb.abgebrochen === true && gb.dauerSek >= 20 && gb.dauerSek < 40 && /beendet/.test(b.rat[0] || ''),
+        'Langzeit-Test vorzeitig beendet: zeigt, was bis dahin gemessen wurde',
+        b.meldung || `${gb.dauerSek} s · „${(b.rat[0] || '').slice(0, 80)}“`);
+
+      // Auswertung mit ausgedachten Zahlen: 10 min, ab Minute 6 von 60 auf 45 FPS; und 10 min gleichmäßig am Limit
+      const a = await seite.evaluate(() => {
+        const lauf = sek => {
+          const zeiten = new Uint32Array(1001);
+          for (const f of sek) zeiten[Math.round(1000 / f)] += f;
+          return Object.assign({ stufe: 'hoch', hz: 60, akku: null }, window.novaLangzeit.auswerten({ sek, zeiten, n: sek.reduce((x, y) => x + y, 0), grob: 0 }));
+        };
+        const heiss = lauf(Array.from({ length: 600 }, (_, i) => i < 360 ? 60 : 45));
+        const kalt = lauf(Array.from({ length: 600 }, (_, i) => 60 - (i % 13 === 0 ? 1 : 0)));
+        return { heiss, heissRat: window.novaLangzeit.rat(heiss), kalt, kaltRat: window.novaLangzeit.rat(kalt) };
+      });
+      pruefe(a.heiss.abSek === 360 && Math.round(a.heiss.abfall * 100) === 25 && /Ab Minute 6 sinken die FPS/.test(a.heissRat[0]),
+        'Langzeit-Auswertung erkennt Bremsen wegen Hitze („Ab Minute 6 … −25 %“)', a.heissRat[0]);
+      pruefe(a.kalt.abSek === null && a.kalt.abfall < 0.1 && /kein Bremsen/.test(a.kaltRat[0]),
+        'Langzeit-Auswertung: kein Fehlalarm, wenn die FPS gleich bleiben', a.kaltRat[0]);
+    } catch (e) {
+      pruefe(false, 'Langzeit-Test läuft durch und zeigt Verlauf und Auswertung', String(e).split('\n')[0]);
+    }
+  }
+
   // 4) Auswertung
   const normal = zeilen.filter((z, i) => !z.gebremst && i > 0);          // erste = Bezugswert
   const langsam = zeilen.filter(z => z.gebremst);
@@ -185,6 +253,10 @@ const fpsZeilen = seite => seite.$$eval('#fps-tabelle tr', z => z.length);
   if (await seite.$('#fps-tabelle')) {
     const n = await fpsZeilen(seite);
     pruefe(n === 4, 'Nach dem Neuladen steht das FPS-Ergebnis da', `${n} Zeilen`);
+  }
+  if (await seite.$('#lang-zahlen')) {
+    const k = await seite.$$eval('#lang-zahlen .kennzahl', z => z.length);
+    pruefe(k === 4, 'Nach dem Neuladen steht das Langzeit-Ergebnis da', `${k} Kennzahlen`);
   }
   pruefe(jsFehler.length === 0, 'Keine JavaScript-Fehler', jsFehler.slice(0, 3).join(' | '));
   await browser.close();

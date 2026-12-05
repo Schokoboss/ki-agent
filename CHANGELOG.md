@@ -3,6 +3,13 @@
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
 ## 05.12.2026
+- **Nova Leistung Web: Langzeit-Test 5/10/20 Minuten** – die 3D-Insel läuft am Stück wie eine lange Runde Fortnite;
+  danach Verlauf als Diagramm, FPS am Anfang/Ende, 1 % Low, Stabilität, „Ab Minute X sinken die FPS um Y %“ und
+  Akku-Verbrauch. Bildschirm bleibt an (auch beim FPS-Test). Im Web-Test geprüft: Durchlauf, vorzeitiges Beenden,
+  Erkennen des Bremsens und kein Fehlalarm bei gleichbleibenden FPS.
+- **Lauf-Test: Diagnose, wenn im Spiel keine Berührung ankommt** – in 2 von 6 Läufen meldete Nova Lauf fertige Gesten,
+  das Spiel bekam aber nichts. Der Test schreibt dann Fenster, Drehung, Eingabe-Warteschlange und ein kleines Bild ins
+  Protokoll und prüft, ob ein direkter Tipp per adb ankommt.
 - **Nova Lauf: Stopp schon beim Berühren** – das Protokoll im Test zeigte: Während Nova Lauf den Joystick hält,
   vermischt Android ein Tippen auf den roten Knopf manchmal mit dem gehaltenen Finger, dann kam kein Klick an und Nova
   Lauf lief weiter. Jetzt stoppt der Knopf sofort beim Berühren.

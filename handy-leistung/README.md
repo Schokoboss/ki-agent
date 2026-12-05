@@ -21,6 +21,11 @@ Bloom und dichtem Gras (Episch). Vorher misst der Test die Hz des Bildschirms; s
 mit 2-, 3-, 4- und 6-facher Last, wie viel **Reserve** noch da ist. Tabelle mit FPS und Rucklern, Empfehlung für die
 Grafik-Stufe in Fortnite und Vergleich mit dem letzten Test (weniger FPS danach = Handy bremst wegen Hitze). Gibt der
 Grafikchip auf einer Stufe auf, zählt sie als „zu schwer“.
+**Langzeit-Test (wird das Handy heiß?):** dieselbe Insel 5, 10 oder 20 Minuten am Stück auf einer gewählten Stufe
+(vorgewählt: die Stufe, die beim FPS-Test noch rund 60 FPS schaffte). Danach: Verlauf als Diagramm (FPS je 10 s,
+Wert beim Berühren, auch als Tabelle), FPS am Anfang/Ende, 1 % Low, wie viel der Zeit stabil, **ab welcher Minute die
+FPS sinken** und um wie viel Prozent, Akku-Verbrauch (falls Chrome ihn verrät) und eine Empfehlung für lange Runden.
+Der Bildschirm bleibt während der Tests an (Wake Lock). Beenden geht jederzeit – ab einer Minute zählt das Gemessene.
 Quelle: `web/`, veröffentlicht von `.github/workflows/handy-leistung-web.yml` nach `gh-pages/leistung/`.
 
 ## Installieren
