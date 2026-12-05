@@ -93,6 +93,37 @@
   .buehne-unten button { background: rgba(20,18,28,.7); color: #fff; border: 1px solid rgba(255,255,255,.35);
     width: auto; min-width: 10em; padding-left: 22px; padding-right: 22px; }
   body.buehne-offen { overflow: hidden; }
+  /* Langzeit-Test: Auswahl, Kennzahlen, Verlauf */
+  fieldset.wahl { border: 0; margin: 10px 0; padding: 0; min-width: 0; }
+  .wahl legend { font-size: .82rem; color: var(--leise); font-weight: 600; padding: 0; margin-bottom: 4px; }
+  .wahl > div { display: flex; gap: 6px; }
+  .wahl input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+  .wahl label { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center;
+    border-radius: 10px; background: var(--akzent-weich); font-weight: 600; font-size: .93rem; cursor: pointer; padding: 0 4px; }
+  .wahl input:checked + label { background: var(--akzent); color: var(--akzent-text); }
+  .wahl input:focus-visible + label { outline: 2px solid var(--akzent); outline-offset: 2px; }
+  .wahl input:disabled + label { opacity: .6; cursor: default; }
+  .kennzahlen { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0 6px; }
+  .kennzahl { background: var(--akzent-weich); border-radius: 12px; padding: 8px 8px 6px; min-width: 0; }
+  .kennzahl b { display: block; font-size: 1.3rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .kennzahl span { display: block; font-size: .75rem; color: var(--leise); line-height: 1.25; }
+  @media (max-width: 360px) { .kennzahlen { grid-template-columns: repeat(2, 1fr); } }
+  .diagramm-titel { font-size: .82rem; color: var(--leise); font-weight: 600; margin: 12px 0 0; }
+  .diagramm { position: relative; margin: 2px 0 4px; }
+  .diagramm svg { width: 100%; height: auto; display: block; touch-action: pan-y; overflow: visible; }
+  .diagramm .gitter { stroke: var(--linie); stroke-width: 1; }
+  .diagramm .achse { stroke: var(--leise); stroke-width: 1; opacity: .6; }
+  .diagramm .beschr { fill: var(--leise); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .diagramm .linie { fill: none; stroke: var(--akzent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .diagramm .flaeche { fill: var(--akzent); opacity: .12; }
+  .diagramm .marke { stroke: var(--orange); stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .diagramm .marke-text { fill: var(--text); font-size: 12px; font-weight: 600; }
+  .diagramm .kreuz { stroke: var(--leise); stroke-width: 1; }
+  .diagramm .punkt-h { fill: var(--akzent); stroke: var(--karte); stroke-width: 2; }
+  .tipp { position: absolute; top: 0; left: 0; pointer-events: none; background: var(--text); color: var(--karte); font-size: .8rem;
+    font-weight: 600; padding: 4px 8px; border-radius: 8px; white-space: nowrap; transform: translate(-50%, -100%); }
+  .karte details.als-tabelle { margin: 4px 0 0; }
+  .als-tabelle .tabelle { margin-top: 4px; }
   .versteckt { display: none !important; }
 </style>
 </head>
@@ -140,6 +171,48 @@
     <p class="leise">Tipp: Einmal kalt testen und gleich nach einer Runde Fortnite nochmal. Weniger FPS danach heißt:
       Das Handy bremst wegen Hitze. Ruckler = Bilder, die länger als 25 ms brauchen. Chrome zeigt höchstens so viele FPS,
       wie der Bildschirm Hz hat – schafft eine Stufe das, misst der Test zusätzlich, wie viel Reserve noch da ist.</p>
+  </section>
+
+  <!-- Langzeit-Test (wird das Handy heiß?) -->
+  <section class="karte" aria-labelledby="t-lang">
+    <h2 id="t-lang">Langzeit-Test (wird das Handy heiß?)</h2>
+    <p class="leise">Die Insel läuft 5, 10 oder 20 Minuten am Stück – wie eine lange Runde Fortnite. Danach siehst du,
+      ob die FPS mit der Zeit sinken. Das passiert, wenn das Handy heiß wird und deshalb bremst.</p>
+    <fieldset class="wahl" id="lang-stufe">
+      <legend>Grafik</legend>
+      <div>
+        <input type="radio" name="lang-stufe" id="ls-niedrig" value="niedrig"><label for="ls-niedrig">Niedrig</label>
+        <input type="radio" name="lang-stufe" id="ls-mittel" value="mittel"><label for="ls-mittel">Mittel</label>
+        <input type="radio" name="lang-stufe" id="ls-hoch" value="hoch"><label for="ls-hoch">Hoch</label>
+        <input type="radio" name="lang-stufe" id="ls-episch" value="episch"><label for="ls-episch">Episch</label>
+      </div>
+    </fieldset>
+    <fieldset class="wahl" id="lang-dauer">
+      <legend>Dauer</legend>
+      <div>
+        <input type="radio" name="lang-dauer" id="ld-5" value="5"><label for="ld-5">5 Minuten</label>
+        <input type="radio" name="lang-dauer" id="ld-10" value="10"><label for="ld-10">10 Minuten</label>
+        <input type="radio" name="lang-dauer" id="ld-20" value="20"><label for="ld-20">20 Minuten</label>
+      </div>
+    </fieldset>
+    <div id="lang-ergebnis" class="versteckt">
+      <div class="kennzahlen" id="lang-zahlen"></div>
+      <p class="diagramm-titel" id="lang-diagramm-titel">FPS im Verlauf (Mittel je 10 Sekunden)</p>
+      <figure class="diagramm" id="lang-diagramm" aria-describedby="lang-diagramm-titel"></figure>
+      <div class="rat" id="lang-rat"></div>
+      <details class="als-tabelle">
+        <summary>Als Tabelle</summary>
+        <table class="tabelle">
+          <thead><tr><th>Zeit</th><th class="zahl">FPS</th></tr></thead>
+          <tbody id="lang-tabelle"></tbody>
+        </table>
+      </details>
+      <p class="leise" id="lang-zeit"></p>
+    </div>
+    <p class="hinweis versteckt" id="lang-meldung" role="status"></p>
+    <button id="lang-start">Langzeit-Test starten (10 Minuten)</button>
+    <p class="leise">Am besten mit kaltem Handy, ohne Ladekabel und mit Hülle wie beim Spielen. Der Bildschirm bleibt
+      während des Tests an. Beenden geht jederzeit – ab einer Minute wird gezeigt, was bis dahin gemessen ist.</p>
   </section>
 
   <!-- Bühne für den FPS-Test -->
@@ -1899,11 +1972,12 @@ void main() {
 
   let fpsLaeuft = false;
   async function fpsTest() {
-    if (fpsLaeuft || $('messen').disabled) return;
+    if (fpsLaeuft || langLaeuft || $('messen').disabled) return;
     fpsLaeuft = true;
     fpsMeldung('');
     const knopf = $('fps-start');
     knopf.disabled = true;
+    $('lang-start').disabled = true;
     // Jedes Mal eine frische Zeichenfläche (die alte wird nach dem Test freigegeben).
     const canvas = document.createElement('canvas');
     canvas.id = 'fps-canvas';
@@ -1913,6 +1987,7 @@ void main() {
     $('fps-info').textContent = 'FPS-Test startet …';
     $('fps-fortschritt').style.width = '0%';
     await vollbild(true);
+    const sperre = await wachHalten();               // Bildschirm bleibt an
     await pause(400);                                 // Drehen und Vollbild abwarten
     // Volle Auflösung des Bildschirms (wie ein Spiel); die 3D-Auflösung der Stufe gilt davon
     // Dreht sich das Handy erst später ins Querformat, passt sich die Zeichenfläche vor der nächsten Stufe an.
@@ -1990,6 +2065,7 @@ void main() {
         const ext = gl && gl.getExtension('WEBGL_lose_context');
         if (ext && !gl.isContextLost()) ext.loseContext();
       } catch { /* aufräumen darf nie stören */ }
+      lasseLos(sperre);
       await vollbild(false);
       document.removeEventListener('visibilitychange', weg);
       canvas.removeEventListener('webglcontextlost', verloren);
@@ -1997,6 +2073,7 @@ void main() {
       $('fps-buehne').classList.add('versteckt');
       document.body.classList.remove('buehne-offen');
       knopf.disabled = false;
+      $('lang-start').disabled = false;
       fpsLaeuft = false;
     }
     if (abbruch === VERLOREN && werte.length >= 1) {
@@ -2016,6 +2093,416 @@ void main() {
   }
   $('fps-start').addEventListener('click', fpsTest);
 
+  // ---------------------------------------------------------------- Langzeit-Test (wird das Handy heiß?)
+  // Die Insel läuft 5/10/20 Minuten auf einer Stufe. Gezählt werden die Bilder je Sekunde. Danach: Verlauf,
+  // Anfang/Ende, 1 % Low, Stabilität, ab wann die FPS sinken und wie viel Akku es gekostet hat.
+  // Nur für die automatischen Tests: ?testdauer=45 macht daraus 45 Sekunden.
+  const TESTDAUER = (() => {
+    try { const v = Number(new URLSearchParams(location.search).get('testdauer')); return v > 0 && v <= 600 ? v : 0; }
+    catch { return 0; }
+  })();
+  const mmss = sek => { sek = Math.max(0, Math.round(sek)); return Math.floor(sek / 60) + ':' + String(sek % 60).padStart(2, '0'); };
+  const dauerText = sek => sek >= 90 ? Math.round(sek / 60) + ' Minuten' : sek >= 60 ? '1 Minute' : Math.round(sek) + ' Sekunden';
+  const deZahl = (x, st = 0) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: st });
+  const fpsZahl = x => deZahl(x, x < 10 ? 1 : 0);
+  const stufeName = id => (FPS_STUFEN.find(s => s.id === id) || {}).name || id;
+
+  /** Bildschirm anlassen, solange der Test läuft (Chrome: Wake Lock). Geht es nicht, eben ohne. */
+  async function wachHalten() {
+    try {
+      if (navigator.wakeLock && navigator.wakeLock.request) {
+        return await Promise.race([navigator.wakeLock.request('screen'), pause(1500).then(() => null)]);
+      }
+    } catch { /* nicht erlaubt */ }
+    return null;
+  }
+  const lasseLos = sperre => { try { if (sperre) sperre.release(); } catch { /* egal */ } };
+
+  async function akkuStand() {
+    try {
+      if (!navigator.getBattery) return null;
+      const b = await Promise.race([navigator.getBattery(), pause(1000).then(() => null)]);
+      return b ? { stand: b.level, laden: b.charging } : null;
+    } catch { return null; }
+  }
+
+  /** Eine Stufe lange laufen lassen und die Bilder je Sekunde zählen. Liefert auch beim Abbruch, was gemessen ist. */
+  function laufeLangzeit(gl, g, s, st, o, abbruch) {
+    return new Promise(fertig => {
+      const sek = [], zeiten = new Uint32Array(1001);
+      let start = 0, letzte = 0, messStart = 0, sekStart = 0, sekN = 0, n = 0, grob = 0, anzeige = 0, fertigGemeldet = false;
+      const ende = () => {
+        if (fertigGemeldet) return;
+        fertigGemeldet = true;
+        clearInterval(wache);
+        fertig({ sek, zeiten, n, grob });
+      };
+      const wache = setInterval(() => { if (abbruch()) ende(); }, 200);
+      const bild = t => {
+        if (fertigGemeldet) return;
+        if (abbruch()) { ende(); return; }
+        if (!start) { start = t; letzte = t; }
+        const dt = Math.min(0.1, (t - letzte) / 1000);
+        if (!messStart) {
+          if (t - start >= o.aufwaermen) { messStart = t; sekStart = t; }
+        } else {
+          const ms = t - letzte;
+          zeiten[Math.min(1000, Math.round(ms))]++;
+          n++;
+          if (ms > 50) grob++;
+          sekN++;
+          while (t - sekStart >= 1000) { sek.push(sekN); sekN = 0; sekStart += 1000; }
+        }
+        letzte = t;
+        g.dc = 0;
+        zeichneBild(gl, g, s, st, (t - start) / 1000, dt);
+        if (t - anzeige > 500) {
+          anzeige = t;
+          const jetzt = sek.length ? sek.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, sek.length) : 0;
+          const anfang = sek.length >= 10 ? sek.slice(0, 60).reduce((a, b) => a + b, 0) / Math.min(60, sek.length) : 0;
+          $('fps-info').textContent = o.text + ' · ' + (messStart
+            ? mmss(sek.length) + ' von ' + mmss(o.dauer) + ' · ' + (sek.length ? fpsZahl(jetzt) + ' FPS' : '…')
+              + (anfang && sek.length > 60 ? ' (am Anfang ' + fpsZahl(anfang) + ')' : '')
+            : 'aufwärmen …');
+          $('fps-fortschritt').style.width = Math.min(100, sek.length / o.dauer * 100) + '%';
+        }
+        if (sek.length >= o.dauer) { ende(); return; }
+        requestAnimationFrame(bild);
+      };
+      requestAnimationFrame(bild);
+    });
+  }
+
+  /** Aus den Bildern je Sekunde die Kennzahlen machen. */
+  function werteLangzeitAus(r) {
+    const sek = r.sek;
+    const mittel = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+    // Anfang und Ende: je die erste/letzte Minute (bei kurzen Tests ein Fünftel)
+    const fs = Math.max(5, Math.min(60, Math.round(sek.length / 5)));
+    const anfang = mittel(sek.slice(0, fs)), ende = mittel(sek.slice(-fs)), schnitt = mittel(sek);
+    // 1 % Low: so viele FPS, wie das langsamste Hundertstel der Bilder schafft
+    let p99 = 1000;
+    if (r.n) {
+      let summe = 0;
+      for (let ms = 0; ms <= 1000; ms++) { summe += r.zeiten[ms]; if (summe >= r.n * 0.99) { p99 = Math.max(1, ms); break; } }
+    }
+    const stabil = sek.length ? sek.filter(f => f >= anfang * 0.9).length / sek.length : 0;
+    const abfall = anfang > 0 ? Math.max(0, 1 - ende / anfang) : 0;
+    // Ab wann sinken die FPS? Erstes Stück (30 s), ab dem es im Schnitt dauerhaft unter dem Anfang bleibt
+    const fw = Math.max(5, Math.min(30, Math.round(sek.length / 10)));
+    const stuecke = [];
+    for (let i = 0; i + fw <= sek.length; i += fw) stuecke.push(mittel(sek.slice(i, i + fw)));
+    let abSek = null;
+    if (abfall >= 0.1) {
+      for (let i = 0; i < stuecke.length; i++) {
+        if (stuecke[i] < anfang * 0.93 && mittel(stuecke.slice(i)) < anfang * 0.92) { abSek = i * fw; break; }
+      }
+    }
+    const sek10 = [];
+    for (let i = 0; i < sek.length; i += 10) sek10.push(Math.round(mittel(sek.slice(i, i + 10)) * 10) / 10);
+    const rund = x => Math.round(x * 10) / 10;
+    return { dauerSek: sek.length, anfang: rund(anfang), ende: rund(ende), schnitt: rund(schnitt), low1: rund(1000 / p99),
+      stabil: Math.round(stabil * 100) / 100, grob: r.grob, abfall: Math.round(abfall * 100) / 100, abSek, sek10 };
+  }
+
+  function langRat(d) {
+    const ids = FPS_STUFEN.map(s => s.id);
+    const tiefer = ids[Math.max(0, ids.indexOf(d.stufe) - 1)];
+    const r = Math.round;
+    const saetze = [];
+    if (d.abgebrochen) saetze.push('Der Test wurde nach ' + mmss(d.dauerSek) + ' beendet – hier steht, was bis dahin gemessen wurde.');
+    if (d.abfall >= 0.1 && d.abSek != null) {
+      saetze.push((d.abSek >= 60 ? 'Ab Minute ' + Math.max(1, r(d.abSek / 60)) : 'Nach ' + d.abSek + ' Sekunden') + ' sinken die FPS: von '
+        + fpsZahl(d.anfang) + ' auf ' + fpsZahl(d.ende) + ' (−' + r(d.abfall * 100) + ' %). Das Handy wird warm und bremst.');
+      saetze.push(d.stufe !== 'niedrig'
+        ? 'Für lange Runden in Fortnite lieber ' + stufeName(tiefer) + ' statt ' + stufeName(d.stufe)
+          + ' – oder das FPS-Limit auf 30. Dann wird das Handy weniger heiß und die FPS bleiben gleichmäßig.'
+        : 'Schon auf Niedrig wird es warm: FPS-Limit 30 und die 3D-Auflösung etwas runter (z. B. 75 %) helfen.');
+      saetze.push('Gegen Hitze hilft: Hülle ab, nicht beim Laden spielen, nicht in der Sonne, zwischen den Runden kurz Pause.');
+    } else if (d.abfall >= 0.1) {
+      saetze.push('Am Ende ' + r(d.abfall * 100) + ' % weniger FPS als am Anfang (' + fpsZahl(d.anfang) + ' → '
+        + fpsZahl(d.ende) + ') – das Handy bremst etwas.');
+    } else if (d.hz && amLimit(d.anfang, d.hz)) {
+      saetze.push('Die ganze Zeit am Limit deines Bildschirms (' + d.hz + ' Hz) – kein Bremsen wegen Hitze zu sehen.');
+      if (d.stufe !== 'episch') saetze.push('Auf ' + stufeName(d.stufe) + ' hat der Grafikchip noch Luft und wird kaum warm. '
+        + 'Für einen härteren Test eine Stufe höher wählen.');
+    } else {
+      saetze.push('Die FPS bleiben stabil (' + fpsZahl(d.anfang) + ' am Anfang, ' + fpsZahl(d.ende) + ' am Ende) – in '
+        + dauerText(d.dauerSek) + ' bremst das Handy nicht spürbar.');
+    }
+    if (d.abfall < 0.1 && d.stabil < 0.8) {
+      saetze.push('Aber die FPS schwanken: Nur in ' + r(d.stabil * 100) + ' % der Sekunden lagen sie nah am Anfangswert.');
+    }
+    const a = d.akku;
+    if (a && (a.laden || a.ladenEnde)) {
+      saetze.push('Das Handy hat dabei geladen – Laden macht zusätzlich warm. Für einen fairen Test ohne Kabel.');
+    } else if (a && a.von != null && a.bis != null) {
+      const weg = r((a.von - a.bis) * 100);
+      if (weg > 0) saetze.push('Akku: ' + r(a.von * 100) + ' % → ' + r(a.bis * 100) + ' % (−' + weg + ' % in ' + dauerText(d.dauerSek)
+        + (d.dauerSek >= 300 ? ', also etwa ' + r(weg * 3600 / d.dauerSek) + ' % pro Stunde' : '') + ').');
+    }
+    saetze.push('Das ist nicht Fortnite selbst – aber der Grafikchip wird ähnlich gefordert. Nimm es als Richtung.');
+    return saetze;
+  }
+
+  /** Verlauf als Liniendiagramm (SVG, passt sich der Breite an) mit Fadenkreuz und Wert beim Berühren. */
+  function zeichneVerlauf(d) {
+    const fig = $('lang-diagramm');
+    fig.textContent = '';
+    const werte = d.sek10 || [];
+    const zeigen = werte.length >= 2;
+    fig.classList.toggle('versteckt', !zeigen);
+    $('lang-diagramm-titel').classList.toggle('versteckt', !zeigen);
+    if (!zeigen) return;
+    const W = Math.max(260, Math.round(fig.clientWidth || 320)), H = 190, L = 34, R = 10, T = 18, U = 26;
+    const pw = W - L - R, ph = H - T - U, gesamt = Math.max(1, d.dauerSek);
+    const hoch = Math.max(...werte, d.anfang || 0) * 1.12 || 1;
+    const ys = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 20, 30, 40, 60, 100].find(x => hoch / x <= 5) || 100;
+    const yMax = Math.ceil(hoch / ys) * ys;
+    const xs = [10, 15, 30, 60, 120, 300].find(x => gesamt / x <= Math.max(3, Math.floor(pw / 55))) || 300;
+    const X = sek => L + Math.min(1, sek / gesamt) * pw;
+    const Y = f => T + ph - Math.min(1, f / yMax) * ph;
+    const NS = 'http://www.w3.org/2000/svg';
+    const el = (name, attr, text) => {
+      const e = document.createElementNS(NS, name);
+      for (const k in attr) e.setAttribute(k, attr[k]);
+      if (text != null) e.textContent = text;
+      return e;
+    };
+    const svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, role: 'img',
+      'aria-label': 'FPS im Verlauf: am Anfang ' + fpsZahl(d.anfang) + ', am Ende ' + fpsZahl(d.ende) + ' FPS' });
+    for (let v = 0; v <= yMax + 1e-9; v += ys) {
+      svg.append(el('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: v === 0 ? 'achse' : 'gitter' }));
+      svg.append(el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 'beschr' }, deZahl(v, ys < 1 ? 1 : 0)));
+    }
+    svg.append(el('text', { x: L, y: T - 6, 'text-anchor': 'start', class: 'beschr' }, 'FPS'));
+    for (let x = 0; x <= gesamt + 0.5; x += xs) {
+      svg.append(el('text', { x: X(x), y: H - 7, 'text-anchor': x === 0 ? 'start' : x + xs > gesamt + 0.5 && X(x) > W - R - 20 ? 'end' : 'middle',
+        class: 'beschr' }, mmss(x)));
+    }
+    const pkt = werte.map((f, i) => [X(i * 10 + Math.min(10, gesamt - i * 10) / 2), Y(f)]);
+    const linie = pkt.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+    svg.append(el('path', { d: linie + ' L' + pkt[pkt.length - 1][0].toFixed(1) + ' ' + Y(0) + ' L' + pkt[0][0].toFixed(1) + ' ' + Y(0) + ' Z',
+      class: 'flaeche' }));
+    svg.append(el('path', { d: linie, class: 'linie' }));
+    if (d.abSek != null) {
+      const mx = X(d.abSek);
+      svg.append(el('line', { x1: mx, x2: mx, y1: T, y2: T + ph, class: 'marke' }));
+      const rechts = mx > L + pw * 0.6;
+      svg.append(el('text', { x: mx + (rechts ? -5 : 5), y: T + 12, 'text-anchor': rechts ? 'end' : 'start', class: 'marke-text' },
+        '▼ bremst ab ' + mmss(d.abSek)));
+    }
+    const kreuz = el('line', { y1: T, y2: T + ph, class: 'kreuz', visibility: 'hidden' });
+    const punkt = el('circle', { r: 4.5, class: 'punkt-h', visibility: 'hidden' });
+    svg.append(kreuz, punkt);
+    const tipp = document.createElement('div');
+    tipp.className = 'tipp versteckt';
+    fig.append(svg, tipp);
+    const zeige = ev => {
+      const r = svg.getBoundingClientRect();
+      if (!r.width) return;
+      const x = (ev.clientX - r.left) / r.width * W;
+      let i = 0;
+      for (let k = 1; k < pkt.length; k++) if (Math.abs(pkt[k][0] - x) < Math.abs(pkt[i][0] - x)) i = k;
+      const [px, py] = pkt[i];
+      kreuz.setAttribute('x1', px); kreuz.setAttribute('x2', px); kreuz.setAttribute('visibility', 'visible');
+      punkt.setAttribute('cx', px); punkt.setAttribute('cy', py); punkt.setAttribute('visibility', 'visible');
+      tipp.textContent = mmss(i * 10) + '–' + mmss(Math.min(gesamt, i * 10 + 10)) + ' · ' + fpsZahl(werte[i]) + ' FPS';
+      tipp.classList.remove('versteckt');
+      const breite = tipp.offsetWidth, links = px / W * r.width;
+      tipp.style.left = Math.max(breite / 2, Math.min(r.width - breite / 2, links)) + 'px';
+      tipp.style.top = Math.max(0, py / H * r.height - 8) + 'px';
+    };
+    const weg = () => {
+      kreuz.setAttribute('visibility', 'hidden');
+      punkt.setAttribute('visibility', 'hidden');
+      tipp.classList.add('versteckt');
+    };
+    svg.addEventListener('pointermove', zeige);
+    svg.addEventListener('pointerdown', zeige);
+    svg.addEventListener('pointerleave', weg);
+    svg.addEventListener('pointercancel', weg);
+  }
+
+  function zeigeLangzeit(d) {
+    $('lang-ergebnis').classList.remove('versteckt');
+    const kz = $('lang-zahlen');
+    kz.textContent = '';
+    const kachel = (wert, text) => {
+      const k = document.createElement('div');
+      k.className = 'kennzahl';
+      const b = document.createElement('b'); b.textContent = wert;
+      const s = document.createElement('span'); s.textContent = text;
+      k.append(b, s);
+      kz.append(k);
+    };
+    kachel(fpsZahl(d.anfang), 'FPS am Anfang');
+    kachel(fpsZahl(d.ende), 'FPS am Ende');
+    kachel(fpsZahl(d.low1), 'FPS 1 % Low');
+    kachel(Math.round(d.stabil * 100) + ' %', 'der Zeit stabil');
+    zeichneVerlauf(d);
+    const rat = $('lang-rat');
+    rat.textContent = '';
+    for (const satz of langRat(d)) { const p = document.createElement('p'); p.textContent = satz; rat.append(p); }
+    // Tabelle: je Minute (kurze Tests je 10 Sekunden)
+    const tb = $('lang-tabelle');
+    tb.textContent = '';
+    const schritt = d.dauerSek >= 120 ? 6 : 1;
+    for (let i = 0; i < d.sek10.length; i += schritt) {
+      const teil = d.sek10.slice(i, i + schritt);
+      const tr = document.createElement('tr');
+      const a = document.createElement('td'); a.textContent = mmss(i * 10) + '–' + mmss(Math.min(d.dauerSek, (i + schritt) * 10));
+      const b = document.createElement('td'); b.className = 'zahl';
+      b.textContent = fpsZahl(teil.reduce((x, y) => x + y, 0) / teil.length);
+      tr.append(a, b);
+      tb.append(tr);
+    }
+    $('lang-zeit').textContent = 'Gemessen: ' + uhrzeit(d.t) + ' · Grafik ' + stufeName(d.stufe) + ' · ' + mmss(d.dauerSek)
+      + ' Minuten' + (d.hz ? ' · Bildschirm ' + d.hz + ' Hz' : '') + (d.aufl ? ' · ' + d.aufl + ' Pixel' : '')
+      + ' · ' + d.grob + ' grobe Ruckler (> 50 ms)';
+  }
+
+  function langMeldung(text) {
+    $('lang-meldung').textContent = text;
+    $('lang-meldung').classList.toggle('versteckt', !text);
+  }
+
+  // Auswahl: zuletzt gewählt, sonst die Stufe, die beim FPS-Test noch rund 60 FPS geschafft hat
+  function langWahl() {
+    const st = (document.querySelector('input[name="lang-stufe"]:checked') || {}).value || 'hoch';
+    const min = Number((document.querySelector('input[name="lang-dauer"]:checked') || {}).value) || 10;
+    return { stufe: st, minuten: min };
+  }
+  function setzeLangWahl() {
+    let w = lies('langzeitWahl', null);
+    if (!w || !FPS_STUFEN.some(s => s.id === w.stufe) || ![5, 10, 20].includes(w.minuten)) {
+      const f = lies('fpsTest', null);
+      const gut = f && Array.isArray(f.werte) ? FPS_STUFEN.slice().reverse().find(s => (f.werte.find(x => x.stufe === s.id) || {}).fps >= 55) : null;
+      w = { stufe: gut ? gut.id : 'hoch', minuten: 10 };
+    }
+    $('ls-' + w.stufe).checked = true;
+    $('ld-' + w.minuten).checked = true;
+    langKnopfText();
+  }
+  function langKnopfText() {
+    const w = langWahl();
+    $('lang-start').textContent = 'Langzeit-Test starten (' + (TESTDAUER ? TESTDAUER + ' Sekunden' : w.minuten + ' Minuten') + ')';
+  }
+  for (const r of document.querySelectorAll('input[name="lang-stufe"], input[name="lang-dauer"]')) {
+    r.addEventListener('change', () => { schreib('langzeitWahl', langWahl()); langKnopfText(); });
+  }
+
+  let langLaeuft = false;
+  async function langzeitTest() {
+    if (langLaeuft || fpsLaeuft || $('messen').disabled) return;
+    langLaeuft = true;
+    langMeldung('');
+    const wahl = langWahl();
+    const st = FPS_STUFEN.find(s => s.id === wahl.stufe) || FPS_STUFEN[2];
+    const dauer = TESTDAUER || wahl.minuten * 60;
+    const knopf = $('lang-start'), fpsKnopf = $('fps-start');
+    const auswahl = document.querySelectorAll('input[name="lang-stufe"], input[name="lang-dauer"]');
+    knopf.disabled = true;
+    fpsKnopf.disabled = true;
+    for (const r of auswahl) r.disabled = true;
+    const canvas = document.createElement('canvas');
+    canvas.id = 'fps-canvas';
+    $('fps-canvas').replaceWith(canvas);
+    $('fps-buehne').classList.remove('versteckt');
+    document.body.classList.add('buehne-offen');
+    $('fps-stopp').textContent = 'Beenden';
+    $('fps-info').textContent = 'Langzeit-Test startet …';
+    $('fps-fortschritt').style.width = '0%';
+    await vollbild(true);
+    const sperre = await wachHalten();
+    await pause(400);
+    const dpr = Math.min(4, window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+
+    let abbruch = '', beendet = false, gl = null, g = null, s = null, roh = null, hz = 60;
+    const VERLOREN = 'Der Grafikchip hat den Test abgebrochen (zu viel Last). Eine Stufe niedriger probieren.';
+    const weg = () => { if (document.hidden) abbruch = abbruch || 'Test abgebrochen – bitte in Chrome bleiben, bis er fertig ist.'; };
+    const verloren = e => { e.preventDefault(); abbruch = abbruch || VERLOREN; };
+    const stopp = () => { beendet = true; abbruch = abbruch || 'Test beendet.'; };
+    // Nimmt das Handy die Bildschirmsperre trotzdem weg (z. B. Energiesparen), wird sie neu angefragt.
+    let sperre2 = null;
+    const sperreWeg = () => { if (!abbruch && !document.hidden) wachHalten().then(x => { sperre2 = x; }); };
+    if (sperre) sperre.addEventListener('release', sperreWeg);
+    document.addEventListener('visibilitychange', weg);
+    canvas.addEventListener('webglcontextlost', verloren);
+    $('fps-stopp').addEventListener('click', stopp);
+    const akku0 = await akkuStand();
+    try {
+      gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+      if (!gl) throw new Error('kein WebGL');
+      $('fps-info').textContent = 'Bildschirm wird gemessen …';
+      hz = await messeBildschirm();
+      g = baueGemeinsam(gl);
+      $('fps-info').textContent = 'Langzeit · ' + st.name + ' · lädt …';
+      await pause(50);
+      s = baueStufe(gl, st);
+      roh = await laufeLangzeit(gl, g, s, st, { dauer, aufwaermen: TESTDAUER ? 2000 : 5000,
+        text: 'Langzeit · ' + st.name }, () => abbruch);
+    } catch (e) {
+      if (!abbruch) {
+        abbruch = e && e.message === 'kein WebGL'
+          ? 'Dieser Browser kann hier kein 3D (WebGL) – der Test geht leider nicht.'
+          : 'Der 3D-Test ließ sich hier nicht ausführen (' + ((e && e.message) || e) + ').';
+      }
+    } finally {
+      canvas.removeEventListener('webglcontextlost', verloren);   // vor dem Freigeben – das löst das Ereignis selbst aus
+      try {
+        if (gl && !gl.isContextLost()) {
+          if (s) loescheStufe(gl, s);
+          if (g) loescheGemeinsam(gl, g);
+        }
+        const ext = gl && gl.getExtension('WEBGL_lose_context');
+        if (ext && !gl.isContextLost()) ext.loseContext();
+      } catch { /* aufräumen darf nie stören */ }
+      if (sperre) sperre.removeEventListener('release', sperreWeg);
+      lasseLos(sperre);
+      lasseLos(sperre2);
+      await vollbild(false);
+      document.removeEventListener('visibilitychange', weg);
+      $('fps-stopp').removeEventListener('click', stopp);
+      $('fps-stopp').textContent = 'Abbrechen';
+      $('fps-buehne').classList.add('versteckt');
+      document.body.classList.remove('buehne-offen');
+      knopf.disabled = false;
+      fpsKnopf.disabled = false;
+      for (const r of auswahl) r.disabled = false;
+      langLaeuft = false;
+    }
+    const akku1 = await akkuStand();
+    // Ab einer Minute (bei kurzen Testläufen ab der Hälfte) zählt auch ein vorzeitiges Ende.
+    const genug = roh && roh.sek.length >= Math.min(60, Math.ceil(dauer / 2));
+    if (!roh || !roh.sek.length || (abbruch && !genug)) {
+      langMeldung(beendet ? 'Test beendet – für ein Ergebnis mindestens eine Minute laufen lassen.'
+        : abbruch || 'Der Test wurde nicht fertig. Bitte nochmal versuchen.');
+      return;
+    }
+    const d = Object.assign({ t: Date.now(), stufe: st.id, geplantSek: dauer, hz, aufl: canvas.width + '×' + canvas.height,
+      abgebrochen: roh.sek.length < dauer,
+      akku: akku0 && akku1 ? { von: akku0.stand, bis: akku1.stand, laden: akku0.laden, ladenEnde: akku1.laden } : null },
+      werteLangzeitAus(roh));
+    schreib('langzeit', d);
+    zeigeLangzeit(d);
+    if (abbruch && abbruch !== 'Test beendet.') langMeldung(abbruch);
+    $('t-lang').scrollIntoView({ block: 'start' });
+  }
+  $('lang-start').addEventListener('click', langzeitTest);
+  let breiteAlt = 0;
+  window.addEventListener('resize', () => {
+    const fig = $('lang-diagramm');
+    const d = lies('langzeit', null);
+    if (!d || !fig.clientWidth || Math.abs(fig.clientWidth - breiteAlt) < 8) return;
+    breiteAlt = fig.clientWidth;
+    zeichneVerlauf(d);
+  });
+  // Für die automatischen Tests: Auswertung mit ausgedachten Zahlen prüfen
+  window.novaLangzeit = { auswerten: werteLangzeitAus, rat: langRat };
+
   // ---------------------------------------------------------------- Start
   zeigeCheckliste();
   zeigeVerlauf();
@@ -2027,6 +2514,11 @@ void main() {
   try {
     const fpsLetzt = lies('fpsTest', null);
     if (fpsLetzt && Array.isArray(fpsLetzt.werte) && fpsLetzt.werte.length) zeigeFps(fpsLetzt, lies('fpsTestVorher', null));
+  } catch { /* alte oder kaputte Daten – einfach nichts anzeigen */ }
+  setzeLangWahl();
+  try {
+    const lang = lies('langzeit', null);
+    if (lang && Array.isArray(lang.sek10) && lang.dauerSek) zeigeLangzeit(lang);
   } catch { /* alte oder kaputte Daten – einfach nichts anzeigen */ }
   zeigeHz();
 })();
