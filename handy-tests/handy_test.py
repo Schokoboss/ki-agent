@@ -81,15 +81,8 @@ def wach_halten():
     # Abstürze und ANRs unserer Apps stehen weiter im Protokoll (Prüfung „Kein Absturz / ANR“).
     sh("settings put global hide_error_dialogs 1")
     sh("settings put secure anr_show_background 0")
-    # Android liest die Einstellung bei der nächsten Konfigurations-Änderung – die hier gleich auslösen.
-    sh("settings put system font_scale 1.05")
-    warte(2)
-    sh("settings put system font_scale 1.0")
-    warte(2)
-    t = sh("dumpsys activity activities") + sh("dumpsys activity settings")
-    m = re.search(r"mShowDialogs=\w+", t)
-    print(f"Fehler-Fenster: hide_error_dialogs={sh('settings get global hide_error_dialogs').strip()}"
-          f"{', ' + m.group(0) if m else ''}", flush=True)
+    # Hinweis: Im Emulator-Image erscheint das Launcher-Fenster trotzdem manchmal – darum schließt der Test es
+    # vor wichtigen Schritten mit „Warten“ (schliesse_systemdialog).
 
 
 def systemdialog():

@@ -3,6 +3,10 @@
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
 ## 05.12.2026
+- **Test-Spiel: nur das vordere Fenster schreibt seine Zahlen** – im Nova-Leistung-Test war die FPS-Messung manchmal
+  „nicht messbar“: Nach dem Start über Nova Leistung liefen zwei Fenster der Fortnite-Attrappe, und das alte im
+  Hintergrund schrieb seine eingefrorenen Zahlen dazwischen. Die Attrappe startet jetzt wie ein echtes Spiel nur einmal
+  (singleTask) und schreibt nur, solange sie vorne ist.
 - **Nova Leistung Web: Leistungs-Test ohne Fehlalarme** – im Web-Test zeigte die Seite ohne jedes Bremsen einmal
   „Bremst deutlich“ (77 %), weil der Rechner kurz mit anderem beschäftigt war. Jetzt wird in 12 kurzen Stücken gemessen
   und das Mittel der guten Stücke gezählt (Hitze bremst alle Stücke, eine kurze Störung nur einzelne). Sieht es nach

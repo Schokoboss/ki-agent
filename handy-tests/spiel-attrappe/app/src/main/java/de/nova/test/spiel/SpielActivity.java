@@ -59,9 +59,13 @@ public class SpielActivity extends Activity {
     private long fensterStartNs;
     private int fensterBilder, fpsJetzt;
 
+    // Nur das Fenster, das gerade vorne ist, schreibt stats.json. Sonst schrieb ein altes Fenster im Hintergrund
+    // (z. B. nach einem zweiten Start über ein anderes Startsymbol) seine eingefrorenen Zahlen dazwischen.
+    private boolean vorne;
+
     private final Runnable schreiber = new Runnable() {
         @Override public void run() {
-            schreibe();
+            if (vorne) schreibe();
             h.postDelayed(this, 2000);
         }
     };
@@ -127,6 +131,7 @@ public class SpielActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        vorne = true;
         gl.onResume();
         synchronized (sperre) {
             // Die Zeit im Hintergrund zählt nicht als Bildzeit.
@@ -139,6 +144,8 @@ public class SpielActivity extends Activity {
     @Override
     protected void onPause() {
         gl.onPause();
+        schreibe();          // letzter Stand, bevor ein anderes Fenster nach vorne kommt
+        vorne = false;
         super.onPause();
     }
 
