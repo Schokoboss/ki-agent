@@ -877,8 +877,13 @@ def test_leistung():
         warte(10)
     s_ende = stats(FORTNITE)
     cpu = cpu_aufteilung(c_start, cpu_threads(p_start), time.time() - t0)
-    mit = fps_zwischen(s_start, s_ende)
-    b.notiz(f"Spiel mit Hitze-Anzeige ({MINUTEN:g} min, Grafik Hoch): {fps_text(mit)}")
+    lang = fps_zwischen(s_start, s_ende)
+    b.notiz(f"Spiel mit Hitze-Anzeige ({MINUTEN:g} min, Grafik Hoch, während der Test laufend Temperatur setzt, "
+            f"Speicher und Benachrichtigung abfragt): {fps_text(lang)}")
+    # Fair vergleichen: „mit“ genauso messen wie vorher „ohne“ (45 s, gleich viele Bildschirmfotos). In der langen
+    # Phase kosten die vielen Abfragen des Tests (dumpsys) im Emulator selbst FPS.
+    mit, _ = miss_fps(FORTNITE, 45, foto_alle=foto_alle / 2)
+    b.notiz(f"Spiel mit Hitze-Anzeige, 45 s gemessen wie vorher ohne: {fps_text(mit)}")
     vergleiche_fps(b, "Hitze-Anzeige", ohne, mit, cpu)
     sh("cmd thermalservice reset")
     setze_temp(36)
