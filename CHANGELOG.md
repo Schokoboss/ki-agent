@@ -3,6 +3,9 @@
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
 ## 05.12.2026
+- **Nova Lauf: Wächter für verlorene Gesten** – im 10-min-Test unter Volllast kam manchmal eine Druck-Geste nie bei
+  Android an (weder fertig noch abgebrochen); Nova Lauf stand dann still, obwohl der Knopf „läuft“ zeigte. Jetzt wird
+  nach 5 s ohne Rückmeldung neu angesetzt. Dazu ein kurzes Protokoll (Start, Stopp, Gesten) für die Tests.
 - **Nova Leistung Web: FPS-Test mit neuer 3D-Insel und echter Spiele-Last** – die alte Szene war zu einfach (auf dem
   Pixel 10a liefen alle Stufen mit 60 FPS). Jetzt: bunte Insel mit Meer, Strand, Berg, Dörfern, Wald, Gras und
   100 Figuren, Vollbild quer in voller Auflösung, Episch mit 1,8 Mio. Dreiecken, 16 Lichtern, weichen Schatten, SSAO und

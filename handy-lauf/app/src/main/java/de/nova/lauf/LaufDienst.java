@@ -18,6 +18,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Display;
 import android.view.Gravity;
@@ -54,6 +55,9 @@ public class LaufDienst extends AccessibilityService {
     private static final long HALTE_MS = 800;       // Länge eines Halte-Stücks
     private static final long NEUSTART_MS = 1000;   // nach einer Unterbrechung (z. B. du tippst aufs Display)
     private static final long LOSLASSEN_PAUSE_MS = 300;
+    /** Kommt zu einer Geste so lange nach ihrem geplanten Ende keine Rückmeldung von Android, gilt sie als verloren. */
+    private static final long WAECHTER_MS = 5000;
+    private static final String TAG = "NovaLauf";
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Map<String, Boolean> istAppCache = new HashMap<>();
@@ -93,6 +97,19 @@ public class LaufDienst extends AccessibilityService {
         if (panel != null) panel.invalidate();
     };
 
+    private int geste;               // zählt jede gesendete Geste – späte Rückmeldungen alter Gesten werden ignoriert
+    private int stuecke, verloren;   // für das Protokoll
+    /** Unter Volllast ging im Test manchmal eine Geste verloren (weder fertig noch abgebrochen gemeldet). Dann
+     *  stand Nova Lauf still, obwohl der Knopf „läuft“ zeigte. Jetzt wird nach ein paar Sekunden neu angesetzt. */
+    private final Runnable waechter = () -> {
+        if (!laeuft) return;
+        verloren++;
+        Log.w(TAG, "Geste " + geste + " ohne Rückmeldung – setze neu an (" + verloren + ". Mal)");
+        geste++;
+        strich = null;
+        druecke(lauf);
+    };
+
     private final Runnable uhr = new Runnable() {
         @Override public void run() {
             if (!laeuft) return;
@@ -106,6 +123,7 @@ public class LaufDienst extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        Log.i(TAG, "Dienst verbunden");
         e = new Einstellungen(this);
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         homePaket = findeHome();
@@ -134,7 +152,7 @@ public class LaufDienst extends AccessibilityService {
         }
         if (!istApp(pkg)) return;                            // Tastatur, Statusleiste, System-Dialoge
         vorne = pkg;
-        if (laeuft && !pkg.equals(startPaket)) stoppe();     // App gewechselt → sicherheitshalber aufhören
+        if (laeuft && !pkg.equals(startPaket)) stoppe("App gewechselt zu " + pkg);     // App gewechselt → sicherheitshalber aufhören
         if (e.nurInRoblox()) {
             versteckeZiel();
             versteckePanel();
@@ -148,7 +166,8 @@ public class LaufDienst extends AccessibilityService {
 
     @Override
     public void onDestroy() {
-        stoppe();
+        Log.i(TAG, "Dienst beendet");
+        stoppe("Dienst beendet");
         versteckeZiel();
         versteckePanel();
         h.removeCallbacksAndMessages(null);
@@ -159,7 +178,7 @@ public class LaufDienst extends AccessibilityService {
     /** Die Nova-Lauf-App wurde geöffnet: nichts festhalten, Knopf weg. */
     void eigeneAppVorne() {
         vorne = getPackageName();
-        stoppe();
+        stoppe("Nova-Lauf-App geöffnet");
         versteckeZiel();
         versteckePanel();
     }
@@ -179,6 +198,7 @@ public class LaufDienst extends AccessibilityService {
         }
         laeuft = true;
         lauf++;
+        Log.i(TAG, "Start (Lauf " + lauf + ")");
         gestartet = SystemClock.uptimeMillis();
         startPaket = vorne;
         setzeWachBleiben(true);
@@ -188,11 +208,14 @@ public class LaufDienst extends AccessibilityService {
         h.postDelayed(uhr, 1000);
     }
 
-    private void stoppe() {
+    private void stoppe(String grund) {
         if (!laeuft) return;
         laeuft = false;
         lauf++;
+        geste++;
+        Log.i(TAG, "Stopp: " + grund + " (" + stuecke + " Halte-Stücke, " + verloren + " Gesten verloren)");
         h.removeCallbacks(uhr);
+        h.removeCallbacks(waechter);
         GestureDescription.StrokeDescription s = strich;
         strich = null;
         if (s != null && s.willContinue()) {
@@ -226,6 +249,7 @@ public class LaufDienst extends AccessibilityService {
         p.moveTo(x, y);
         p.lineTo(endX, endY);
         gedruecktSeit = SystemClock.uptimeMillis();
+        Log.i(TAG, "Drücke " + x + "," + y + " → " + endX + "," + endY);
         sende(new GestureDescription.StrokeDescription(p, 0, ANDRUECKEN_MS, true), l, false);
     }
 
@@ -251,12 +275,17 @@ public class LaufDienst extends AccessibilityService {
 
     private void sende(GestureDescription.StrokeDescription s, int l, boolean letztes) {
         strich = s;
+        final int nr = ++geste;
         GestureDescription g = new GestureDescription.Builder().addStroke(s).build();
         boolean ok = dispatchGesture(g, new GestureResultCallback() {
             @Override public void onCompleted(GestureDescription d) {
+                if (nr != geste) return;                    // längst ersetzt (Wächter, Stopp)
+                h.removeCallbacks(waechter);
                 if (!laeuft || l != lauf) return;
+                if (++stuecke % 75 == 0) Log.i(TAG, stuecke + " Halte-Stücke, " + verloren + " Gesten verloren");
                 if (letztes) {
                     strich = null;
+                    Log.i(TAG, "AFK-Schutz: kurz losgelassen");
                     h.postDelayed(() -> druecke(l), LOSLASSEN_PAUSE_MS);
                 } else {
                     halte(l);
@@ -265,14 +294,21 @@ public class LaufDienst extends AccessibilityService {
 
             @Override public void onCancelled(GestureDescription d) {
                 // Passiert z. B., wenn du selbst auf den Bildschirm tippst. Gleich neu ansetzen.
+                if (nr != geste) return;
+                h.removeCallbacks(waechter);
                 if (strich == s) strich = null;
                 if (!laeuft || l != lauf) return;
+                Log.i(TAG, "Geste abgebrochen – neu ansetzen");
                 h.postDelayed(() -> druecke(l), NEUSTART_MS);
             }
         }, h);
         if (!ok) {
             strich = null;
+            Log.w(TAG, "Android hat die Geste nicht angenommen");
             if (laeuft && l == lauf) h.postDelayed(() -> druecke(l), 2 * NEUSTART_MS);
+        } else {
+            h.removeCallbacks(waechter);
+            h.postDelayed(waechter, s.getDuration() + WAECHTER_MS);
         }
     }
 
@@ -292,7 +328,8 @@ public class LaufDienst extends AccessibilityService {
         knopfW = knopf("", 0xFF2E7D32);
         knopfW.setMinWidth(dp(96));
         knopfW.setOnClickListener(v -> {
-            if (laeuft) stoppe(); else starte();
+            Log.i(TAG, "Knopf getippt (läuft: " + laeuft + ")");
+            if (laeuft) stoppe("Knopf"); else starte();
         });
 
         knopfZiel = knopf("◎", 0xFF455A64);
@@ -302,7 +339,7 @@ public class LaufDienst extends AccessibilityService {
                 versteckeZiel();
                 Toast.makeText(this, "Joystick-Platz gespeichert.", Toast.LENGTH_SHORT).show();
             } else {
-                stoppe();
+                stoppe("Joystick-Platz einstellen");
                 zeigeZiel();
             }
         });

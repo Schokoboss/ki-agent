@@ -453,6 +453,20 @@ def farben_bei(stelle, r=12):
     return ", ".join(f"{f} ×{n}" for f, n in sorted(zaehler.items(), key=lambda x: -x[1])[:4])
 
 
+def lauf_protokoll(b):
+    """Was Nova Lauf selbst protokolliert hat (Start, Stopp, Gesten). Bei Fehlern kommt es ins Job-Protokoll."""
+    zeilen = adb("logcat", "-d", "-v", "time", "-s", "NovaLauf:*", check=False, timeout=60).splitlines()
+    zeilen = [z for z in zeilen if "NovaLauf" in z]
+    verloren = sum("ohne Rückmeldung" in z for z in zeilen)
+    abgebrochen = sum("abgebrochen" in z for z in zeilen)
+    b.notiz(f"Protokoll von Nova Lauf: {len(zeilen)} Zeilen, {verloren} verlorene Gesten neu angesetzt, "
+            f"{abgebrochen} abgebrochene Gesten")
+    if not all(p[0] for p in b.pruefungen):
+        print("----- Protokoll Nova Lauf (Anfang und Ende) -----")
+        print("\n".join(zeilen[:40] + (["…"] if len(zeilen) > 100 else []) + zeilen[max(40, len(zeilen) - 60):]))
+        print("----- Ende Protokoll -----", flush=True)
+
+
 def lauf_knopf(farbe, versuche=10):
     for _ in range(versuche):
         f = finde_farbe(bildschirmfoto(), farbe)
@@ -563,6 +577,7 @@ def grafik_vergleich(b, paket):
 
 def test_lauf():
     b = Bericht("Nova Lauf – Langzeit-Test im Emulator")
+    adb("logcat", "-G", "16M", check=False)     # großer Puffer: das Protokoll von Nova Lauf soll ganz drin bleiben
     adb("logcat", "-c", check=False)
     wach_halten()
     installiere("lauf.apk", "-g")
@@ -596,6 +611,7 @@ def test_lauf():
     bild_speichern("lauf-1-knopf")
     if not b.pruefe(knopf is not None, "Grüner W-Knopf erscheint über „Roblox“",
                     f"bei {knopf[0]},{knopf[1]}" if knopf else "nicht gefunden"):
+        lauf_protokoll(b)
         sichere_logcat("lauf")
         return b.speichere()
 
@@ -704,6 +720,7 @@ def test_lauf():
 
     fehler = abstuerze([LAUF, ROBLOX])
     b.pruefe(not fehler, "Kein Absturz / ANR", "; ".join(fehler[:3]))
+    lauf_protokoll(b)
     sichere_logcat("lauf")
     return b.speichere()
 
