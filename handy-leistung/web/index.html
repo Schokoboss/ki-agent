@@ -15,6 +15,7 @@
     --akzent: #6a43b8; --akzent-text: #ffffff; --akzent-weich: #ece6f7;
     --gut: #2e7d32; --gelb: #8a6d00; --orange: #c25400; --rot: #c62828;
     --gut-bg: #e3f2e4; --gelb-bg: #fff6d6; --orange-bg: #ffe9d9; --rot-bg: #fde3e3;
+    --st-gut: #2e7d32; --st-gelb: #d9a400; --st-rot: #c62828;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -22,6 +23,7 @@
       --akzent: #b39ddb; --akzent-text: #1b1330; --akzent-weich: #2c2638;
       --gut: #81c784; --gelb: #ffd54f; --orange: #ffb074; --rot: #ef7a7a;
       --gut-bg: #1d2e1e; --gelb-bg: #33300f; --orange-bg: #3a2614; --rot-bg: #3b1a1a;
+      --st-gut: #81c784; --st-gelb: #ffd54f; --st-rot: #ef7a7a;
     }
   }
   * { box-sizing: border-box; }
@@ -108,6 +110,50 @@
   .kennzahl b { display: block; font-size: 1.3rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
   .kennzahl span { display: block; font-size: .75rem; color: var(--leise); line-height: 1.25; }
   @media (max-width: 360px) { .kennzahlen { grid-template-columns: repeat(2, 1fr); } }
+  .kennzahlen.sechs { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 330px) { .kennzahlen.sechs { grid-template-columns: repeat(2, 1fr); } }
+  .kennzahl .dazu { display: inline; font-size: .8rem; font-weight: 700; margin-left: 4px; }
+  /* Langzeit: Urteil, Streifen, Empfehlung, frühere Tests */
+  .urteil { display: flex; gap: 12px; align-items: flex-start; border-radius: 14px; padding: 12px 14px; margin: 12px 0 4px; }
+  .urteil .zeichen { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 800; font-size: 1.1rem; background: currentColor; }
+  .urteil .zeichen span { color: var(--karte); }
+  .urteil b { display: block; font-size: 1.2rem; line-height: 1.25; }
+  .urteil p { margin: 2px 0 0; color: var(--text); font-size: .93rem; }
+  .diagramm .bezug { stroke: var(--leise); stroke-width: 1; stroke-dasharray: 2 4; }
+  .diagramm .bezug-text { fill: var(--leise); font-size: 11px; }
+  .st-gut { fill: var(--st-gut); background: var(--st-gut); }
+  .st-gelb { fill: var(--st-gelb); background: var(--st-gelb); }
+  .st-rot { fill: var(--st-rot); background: var(--st-rot); }
+  .lz-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .78rem; color: var(--leise); margin: 0 0 8px; }
+  .lz-legende span { display: inline-flex; align-items: center; gap: 5px; }
+  .lz-legende i { width: 14px; height: 8px; border-radius: 2px; display: inline-block; }
+  .empfehlung { background: var(--akzent-weich); border-left: 4px solid var(--akzent); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+  .empfehlung h3 { font-size: .95rem; margin: 0 0 4px; }
+  .empfehlung dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: baseline; }
+  .empfehlung dt { font-size: .85rem; color: var(--leise); }
+  .empfehlung dd { margin: 0; font-weight: 700; min-width: 0; }
+  .empfehlung dd span { font-weight: 400; color: var(--leise); font-size: .85rem; }
+  .lz-liste { list-style: none; margin: 4px 0 0; padding: 0; }
+  .lz-liste li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--linie); }
+  .lz-liste li > div { flex: 1; min-width: 0; line-height: 1.3; }
+  .lz-liste .leise { font-size: .8rem; display: block; }
+  .lz-liste .fps { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+  .lz-liste .chip { font-size: .78rem; padding: 2px 9px; white-space: nowrap; }
+  .lz-liste li.neu .leise::before { content: 'neu · '; color: var(--akzent); font-weight: 700; }
+  /* Live-Anzeige während des Langzeit-Tests (auf dunklem Spielbild) */
+  .lang-live { display: flex; align-items: center; gap: 12px; margin: 6px 0 2px; }
+  .lang-live .gross-fps { font-size: 2.6rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; min-width: 2.2ch; }
+  .lang-live .gross-fps small { display: block; font-size: .7rem; font-weight: 600; color: #d9d4e4; letter-spacing: .04em; }
+  .lang-live .mitte { flex: 1; min-width: 0; font-size: .88rem; line-height: 1.4; }
+  .lang-live .mitte div { overflow-wrap: anywhere; }
+  .lang-live .live-chip { display: inline-block; border-radius: 999px; padding: 1px 9px; font-weight: 700; font-size: .8rem; color: #14121a; }
+  .live-chip.st-gut { background: #81c784; } .live-chip.st-gelb { background: #ffd54f; } .live-chip.st-rot { background: #ef9a9a; }
+  .live-chip.st-leise { background: rgba(255,255,255,.25); color: #fff; }
+  .lang-live svg { flex: none; width: 80px; height: 40px; overflow: visible; }
+  .lang-live .mini { fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .lang-live .mini-bezug { stroke: rgba(255,255,255,.55); stroke-width: 1; stroke-dasharray: 2 3; }
+  .lang-live .mini-rahmen { fill: rgba(255,255,255,.08); }
   .diagramm-titel { font-size: .82rem; color: var(--leise); font-weight: 600; margin: 12px 0 0; }
   .diagramm { position: relative; margin: 2px 0 4px; }
   .diagramm svg { width: 100%; height: auto; display: block; touch-action: pan-y; overflow: visible; }
@@ -196,18 +242,36 @@
       </div>
     </fieldset>
     <div id="lang-ergebnis" class="versteckt">
-      <div class="kennzahlen" id="lang-zahlen"></div>
+      <div class="urteil" id="lang-urteil" role="status">
+        <div class="zeichen" aria-hidden="true"><span id="lang-urteil-zeichen"></span></div>
+        <div><b id="lang-urteil-titel"></b><p id="lang-urteil-text"></p></div>
+      </div>
+      <div class="kennzahlen sechs" id="lang-zahlen"></div>
       <p class="diagramm-titel" id="lang-diagramm-titel">FPS im Verlauf (Mittel je 10 Sekunden)</p>
       <figure class="diagramm" id="lang-diagramm" aria-describedby="lang-diagramm-titel"></figure>
+      <div class="lz-legende" id="lang-legende">
+        <span><i class="st-gut"></i>stabil (ab 90 % vom Anfang)</span>
+        <span><i class="st-gelb"></i>etwas langsamer</span>
+        <span><i class="st-rot"></i>deutlich langsamer (unter 80 %)</span>
+      </div>
+      <div class="empfehlung" id="lang-empfehlung">
+        <h3>Für lange Runden in Fortnite</h3>
+        <dl id="lang-empfehlung-liste"></dl>
+      </div>
       <div class="rat" id="lang-rat"></div>
       <details class="als-tabelle">
         <summary>Als Tabelle</summary>
         <table class="tabelle">
-          <thead><tr><th>Zeit</th><th class="zahl">FPS</th></tr></thead>
+          <thead><tr><th>Zeit</th><th class="zahl">FPS</th><th class="zahl">vom Anfang</th></tr></thead>
           <tbody id="lang-tabelle"></tbody>
         </table>
       </details>
       <p class="leise" id="lang-zeit"></p>
+      <button class="zweit" id="lang-kopieren">Ergebnis kopieren</button>
+      <div id="lang-frueher" class="versteckt">
+        <p class="diagramm-titel">Deine Langzeit-Tests</p>
+        <ul class="lz-liste" id="lang-liste"></ul>
+      </div>
     </div>
     <p class="hinweis versteckt" id="lang-meldung" role="status"></p>
     <button id="lang-start">Langzeit-Test starten (10 Minuten)</button>
@@ -220,6 +284,18 @@
     <canvas id="fps-canvas"></canvas>
     <div class="buehne-info">
       <div id="fps-info">FPS-Test</div>
+      <div class="lang-live versteckt" id="lang-live">
+        <div class="gross-fps"><span id="ll-fps">–</span><small>FPS</small></div>
+        <div class="mitte">
+          <div id="ll-vergleich">Anfang wird gemessen …</div>
+          <div id="ll-rest"></div>
+        </div>
+        <svg viewBox="0 0 80 40" aria-hidden="true">
+          <rect class="mini-rahmen" x="0" y="0" width="80" height="40" rx="6"></rect>
+          <line class="mini-bezug" id="ll-bezug" x1="4" x2="76" y1="-10" y2="-10"></line>
+          <polyline class="mini" id="ll-linie" points=""></polyline>
+        </svg>
+      </div>
       <div class="leise">Nicht wegwechseln – sonst bricht der Test ab.</div>
       <div class="balken" aria-hidden="true"><div id="fps-fortschritt"></div></div>
     </div>
@@ -2131,12 +2207,84 @@ void main() {
   }
   const lasseLos = sperre => { try { if (sperre) sperre.release(); } catch { /* egal */ } };
 
-  async function akkuStand() {
+  /** Der Akku von Chrome (navigator.getBattery). Andere Browser haben ihn nicht – dann null. */
+  async function akkuObjekt() {
     try {
       if (!navigator.getBattery) return null;
-      const b = await Promise.race([navigator.getBattery(), pause(1000).then(() => null)]);
-      return b ? { stand: b.level, laden: b.charging } : null;
+      return await Promise.race([navigator.getBattery(), pause(1000).then(() => null)]);
     } catch { return null; }
+  }
+  async function akkuStand() {
+    const b = await akkuObjekt();
+    return b ? { stand: b.level, laden: b.charging } : null;
+  }
+
+  // Zustand eines Abschnitts im Vergleich zum Anfang: wie bei „der Zeit stabil“ zählt ab 90 % als stabil.
+  const LANG_STATUS = [
+    { ab: 0.9, klasse: 'gut', text: 'stabil' },
+    { ab: 0.8, klasse: 'gelb', text: 'etwas langsamer' },
+    { ab: -1, klasse: 'rot', text: 'deutlich langsamer' },
+  ];
+  const langStatus = anteil => LANG_STATUS.find(s => anteil >= s.ab);
+  const prozentWeg = anteil => Math.round((1 - anteil) * 100);
+  const lauf10 = (sek, i) => { const t = sek.slice(i, i + 10); return t.reduce((a, b) => a + b, 0) / t.length; };
+
+  /** Live-Anzeige auf der Bühne: große FPS-Zahl, Vergleich mit dem Anfang, Restzeit, Akku und Mini-Verlauf. */
+  function langLive(st, dauer, akkuB) {
+    const fs = Math.max(5, Math.min(60, Math.round(dauer / 5)));   // wie in werteLangzeitAus
+    const zehner = [];
+    let anfang = 0, gezeigt = '';
+    const NS = 'http://www.w3.org/2000/svg';
+    const setze = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
+    const miniLinie = () => {
+      const hoch = Math.max(...zehner, anfang) * 1.1 || 1;
+      const stuecke = Math.max(2, Math.ceil(dauer / 10));
+      const X = i => 4 + Math.min(1, i / (stuecke - 1)) * 72, Y = f => 36 - Math.min(1, f / hoch) * 32;
+      $('ll-linie').setAttribute('points', zehner.map((f, i) => X(i).toFixed(1) + ',' + Y(f).toFixed(1)).join(' '));
+      if (anfang) { $('ll-bezug').setAttribute('y1', Y(anfang).toFixed(1)); $('ll-bezug').setAttribute('y2', Y(anfang).toFixed(1)); }
+    };
+    $('ll-linie').setAttribute('points', '');
+    $('ll-bezug').setAttribute('y1', -10); $('ll-bezug').setAttribute('y2', -10);
+    setze('ll-fps', '–');
+    setze('ll-vergleich', 'Aufwärmen …');
+    setze('ll-rest', 'Dauer ' + mmss(dauer));
+    return (sek, misst) => {
+      setze('fps-info', 'Langzeit · ' + st.name + ' · ' + (misst ? mmss(sek.length) + ' von ' + mmss(dauer) : 'aufwärmen …'));
+      $('fps-fortschritt').style.width = Math.min(100, sek.length / dauer * 100) + '%';
+      if (!misst || !sek.length) return;
+      let neu = false;
+      while ((zehner.length + 1) * 10 <= sek.length) { zehner.push(lauf10(sek, zehner.length * 10)); neu = true; }
+      if (!anfang && sek.length >= fs) { anfang = sek.slice(0, fs).reduce((a, b) => a + b, 0) / fs; neu = true; }
+      const letzte = sek.slice(-5);
+      const jetzt = letzte.reduce((a, b) => a + b, 0) / letzte.length;
+      setze('ll-fps', fpsZahl(jetzt));
+      const v = $('ll-vergleich');
+      if (anfang) {
+        const anteil = jetzt / anfang, s = langStatus(anteil), weg = prozentWeg(anteil);
+        const key = s.klasse + weg;
+        if (key !== gezeigt) {
+          gezeigt = key;
+          v.textContent = '';
+          const chip = document.createElement('span');
+          chip.className = 'live-chip st-' + s.klasse;
+          chip.textContent = s.text;
+          v.append(chip, ' ' + (weg > 0 ? '−' + weg : '±0') + ' % · Anfang ' + fpsZahl(anfang));
+        }
+      } else if (gezeigt !== 'anfang') {
+        gezeigt = 'anfang';
+        v.textContent = '';
+        const chip = document.createElement('span');
+        chip.className = 'live-chip st-leise';
+        chip.textContent = 'noch ' + (fs - sek.length) + ' s';
+        v.append(chip, ' Anfang wird gemessen');
+      } else {
+        v.firstChild.textContent = 'noch ' + (fs - sek.length) + ' s';
+      }
+      let akku = '';
+      try { if (akkuB) akku = ' · Akku ' + Math.round(akkuB.level * 100) + ' %' + (akkuB.charging ? ' ⚡' : ''); } catch { /* egal */ }
+      setze('ll-rest', 'noch ' + mmss(dauer - sek.length) + akku);
+      if (neu && zehner.length) miniLinie();
+    };
   }
 
   /** Eine Stufe lange laufen lassen und die Bilder je Sekunde zählen. Liefert auch beim Abbruch, was gemessen ist. */
@@ -2171,13 +2319,7 @@ void main() {
         zeichneBild(gl, g, s, st, (t - start) / 1000, dt);
         if (t - anzeige > 500) {
           anzeige = t;
-          const jetzt = sek.length ? sek.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, sek.length) : 0;
-          const anfang = sek.length >= 10 ? sek.slice(0, 60).reduce((a, b) => a + b, 0) / Math.min(60, sek.length) : 0;
-          $('fps-info').textContent = o.text + ' · ' + (messStart
-            ? mmss(sek.length) + ' von ' + mmss(o.dauer) + ' · ' + (sek.length ? fpsZahl(jetzt) + ' FPS' : '…')
-              + (anfang && sek.length > 60 ? ' (am Anfang ' + fpsZahl(anfang) + ')' : '')
-            : 'aufwärmen …');
-          $('fps-fortschritt').style.width = Math.min(100, sek.length / o.dauer * 100) + '%';
+          o.zeige(sek, !!messStart);
         }
         if (sek.length >= o.dauer) { ende(); return; }
         requestAnimationFrame(bild);
@@ -2218,19 +2360,54 @@ void main() {
       stabil: Math.round(stabil * 100) / 100, grob: r.grob, abfall: Math.round(abfall * 100) / 100, abSek, sek10 };
   }
 
-  function langRat(d) {
+  /** Das Urteil oben im Ergebnis: ein Wort, eine Zeile, eine Farbe. */
+  function langUrteil(d) {
+    const r = Math.round;
+    const ab = d.abSek != null ? (d.abSek >= 60 ? 'Ab Minute ' + Math.max(1, r(d.abSek / 60)) : 'Nach ' + d.abSek + ' Sekunden') + ' sinken die FPS'
+      : 'Die FPS sinken';
+    const vonBis = ' von ' + fpsZahl(d.anfang) + ' auf ' + fpsZahl(d.ende) + ' (−' + r(d.abfall * 100) + ' %).';
+    const kurz = d.abgebrochen ? ' (nach ' + mmss(d.dauerSek) + ' beendet)' : '';
+    if (d.abfall >= 0.2) return { klasse: 'rot', zeichen: '▼', titel: 'Bremst deutlich' + kurz,
+      text: ab + vonBis + ' Das Handy wird heiß und drosselt den Grafikchip.' };
+    if (d.abfall >= 0.1) return { klasse: 'gelb', zeichen: '!', titel: 'Bremst etwas' + kurz,
+      text: ab + vonBis + ' Das Handy wird warm.' };
+    if (d.stabil < 0.8) return { klasse: 'gelb', zeichen: '~', titel: 'Schwankt' + kurz,
+      text: 'Im Schnitt gleich (' + fpsZahl(d.anfang) + ' → ' + fpsZahl(d.ende) + ' FPS), aber nur ' + r(d.stabil * 100)
+        + ' % der Zeit nah am Anfangswert.' };
+    return { klasse: 'gut', zeichen: '✓', titel: 'Bleibt stabil' + kurz,
+      text: fpsZahl(d.anfang) + ' FPS am Anfang, ' + fpsZahl(d.ende) + ' am Ende – kein Bremsen wegen Hitze.' };
+  }
+
+  /** Konkrete Fortnite-Einstellungen für lange Runden – aus dem, was das Handy bis zum Schluss geschafft hat. */
+  function langEmpfehlung(d) {
     const ids = FPS_STUFEN.map(s => s.id);
-    const tiefer = ids[Math.max(0, ids.indexOf(d.stufe) - 1)];
+    const i = Math.max(0, ids.indexOf(d.stufe));
+    const hz = d.hz || 60;
+    const bremst = d.abfall >= 0.1;
+    const halten = Math.min(d.anfang, d.ende);                        // so viel schafft es auch am Ende noch
+    const zuWenig = halten < 28;
+    const stufe = (bremst || zuWenig) && i > 0 ? ids[i - 1] : d.stufe;
+    const limits = [30, 45, 60, 90, 120].filter(x => x <= hz * 1.02);
+    const limit = limits.slice().reverse().find(x => x <= halten * 1.05) || 30;
+    const zeilen = [];
+    zeilen.push(['Grafikqualität', stufeName(stufe) + (stufe !== d.stufe ? ' statt ' + stufeName(d.stufe) : ''),
+      stufe !== d.stufe ? 'weniger Last, weniger Hitze' : bremst || zuWenig ? 'schon die niedrigste Stufe' : 'bleibt so lange stabil']);
+    zeilen.push(['FPS-Limit', String(limit), limit >= hz && amLimit(halten, hz)
+      ? 'so viel zeigt dein Bildschirm (' + hz + ' Hz)' : 'das hält das Handy bis zum Schluss']);
+    if ((bremst || zuWenig) && stufe === d.stufe) zeilen.push(['3D-Auflösung', '75 %', bremst ? 'wird schon auf Niedrig warm' : 'bringt mehr FPS']);
+    if (!bremst && !zuWenig && d.hz && amLimit(d.anfang, d.hz) && i < ids.length - 1) {
+      zeilen.push(['Mehr testen', stufeName(ids[i + 1]), 'der Grafikchip hat noch Luft']);
+    }
+    return { stufe, limit, zeilen };
+  }
+
+  function langRat(d) {
     const r = Math.round;
     const saetze = [];
     if (d.abgebrochen) saetze.push('Der Test wurde nach ' + mmss(d.dauerSek) + ' beendet – hier steht, was bis dahin gemessen wurde.');
     if (d.abfall >= 0.1 && d.abSek != null) {
       saetze.push((d.abSek >= 60 ? 'Ab Minute ' + Math.max(1, r(d.abSek / 60)) : 'Nach ' + d.abSek + ' Sekunden') + ' sinken die FPS: von '
         + fpsZahl(d.anfang) + ' auf ' + fpsZahl(d.ende) + ' (−' + r(d.abfall * 100) + ' %). Das Handy wird warm und bremst.');
-      saetze.push(d.stufe !== 'niedrig'
-        ? 'Für lange Runden in Fortnite lieber ' + stufeName(tiefer) + ' statt ' + stufeName(d.stufe)
-          + ' – oder das FPS-Limit auf 30. Dann wird das Handy weniger heiß und die FPS bleiben gleichmäßig.'
-        : 'Schon auf Niedrig wird es warm: FPS-Limit 30 und die 3D-Auflösung etwas runter (z. B. 75 %) helfen.');
       saetze.push('Gegen Hitze hilft: Hülle ab, nicht beim Laden spielen, nicht in der Sonne, zwischen den Runden kurz Pause.');
     } else if (d.abfall >= 0.1) {
       saetze.push('Am Ende ' + r(d.abfall * 100) + ' % weniger FPS als am Anfang (' + fpsZahl(d.anfang) + ' → '
@@ -2266,8 +2443,9 @@ void main() {
     const zeigen = werte.length >= 2;
     fig.classList.toggle('versteckt', !zeigen);
     $('lang-diagramm-titel').classList.toggle('versteckt', !zeigen);
+    $('lang-legende').classList.toggle('versteckt', !zeigen);
     if (!zeigen) return;
-    const W = Math.max(260, Math.round(fig.clientWidth || 320)), H = 190, L = 34, R = 10, T = 18, U = 26;
+    const W = Math.max(260, Math.round(fig.clientWidth || 320)), H = 206, L = 34, R = 10, T = 18, U = 42;
     const pw = W - L - R, ph = H - T - U, gesamt = Math.max(1, d.dauerSek);
     const hoch = Math.max(...werte, d.anfang || 0) * 1.12 || 1;
     const ys = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 20, 30, 40, 60, 100].find(x => hoch / x <= 5) || 100;
@@ -2297,12 +2475,26 @@ void main() {
     const linie = pkt.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
     svg.append(el('path', { d: linie + ' L' + pkt[pkt.length - 1][0].toFixed(1) + ' ' + Y(0) + ' L' + pkt[0][0].toFixed(1) + ' ' + Y(0) + ' Z',
       class: 'flaeche' }));
+    // Bezugslinie: so viele FPS am Anfang
+    if (d.anfang > 0) {
+      const ya = Y(d.anfang);
+      svg.append(el('line', { x1: L, x2: W - R, y1: ya, y2: ya, class: 'bezug' }));
+      svg.append(el('text', { x: W - R - 2, y: ya - 5, 'text-anchor': 'end', class: 'bezug-text' }, 'Anfang ' + fpsZahl(d.anfang)));
+    }
     svg.append(el('path', { d: linie, class: 'linie' }));
+    // Zustands-Streifen unter dem Diagramm: je 10 Sekunden grün / gelb / rot im Vergleich zum Anfang
+    const sy = T + ph + 6;
+    werte.forEach((f, i) => {
+      const x0 = X(i * 10), x1 = X(Math.min(gesamt, i * 10 + 10)), luecke = x1 - x0 > 4 ? 1 : 0;
+      const s = langStatus(d.anfang > 0 ? f / d.anfang : 1);
+      svg.append(el('rect', { x: (x0 + luecke).toFixed(1), y: sy, width: Math.max(0.5, x1 - x0 - 2 * luecke).toFixed(1), height: 8,
+        rx: 2, class: 'st-' + s.klasse }));
+    });
     if (d.abSek != null) {
       const mx = X(d.abSek);
       svg.append(el('line', { x1: mx, x2: mx, y1: T, y2: T + ph, class: 'marke' }));
       const rechts = mx > L + pw * 0.6;
-      svg.append(el('text', { x: mx + (rechts ? -5 : 5), y: T + 12, 'text-anchor': rechts ? 'end' : 'start', class: 'marke-text' },
+      svg.append(el('text', { x: mx + (rechts ? -5 : 5), y: T + ph - 8, 'text-anchor': rechts ? 'end' : 'start', class: 'marke-text' },
         '▼ bremst ab ' + mmss(d.abSek)));
     }
     const kreuz = el('line', { y1: T, y2: T + ph, class: 'kreuz', visibility: 'hidden' });
@@ -2320,7 +2512,8 @@ void main() {
       const [px, py] = pkt[i];
       kreuz.setAttribute('x1', px); kreuz.setAttribute('x2', px); kreuz.setAttribute('visibility', 'visible');
       punkt.setAttribute('cx', px); punkt.setAttribute('cy', py); punkt.setAttribute('visibility', 'visible');
-      tipp.textContent = mmss(i * 10) + '–' + mmss(Math.min(gesamt, i * 10 + 10)) + ' · ' + fpsZahl(werte[i]) + ' FPS';
+      tipp.textContent = mmss(i * 10) + '–' + mmss(Math.min(gesamt, i * 10 + 10)) + ' · ' + fpsZahl(werte[i]) + ' FPS'
+        + (d.anfang > 0 ? ' · ' + Math.round(werte[i] / d.anfang * 100) + ' % vom Anfang' : '');
       tipp.classList.remove('versteckt');
       const breite = tipp.offsetWidth, links = px / W * r.width;
       tipp.style.left = Math.max(breite / 2, Math.min(r.width - breite / 2, links)) + 'px';
@@ -2341,19 +2534,46 @@ void main() {
     $('lang-ergebnis').classList.remove('versteckt');
     const kz = $('lang-zahlen');
     kz.textContent = '';
-    const kachel = (wert, text) => {
+    const kachel = (wert, text, dazu, klasse) => {
       const k = document.createElement('div');
       k.className = 'kennzahl';
       const b = document.createElement('b'); b.textContent = wert;
+      if (dazu) { const z = document.createElement('span'); z.className = 'dazu s-' + klasse; z.textContent = dazu; b.append(z); }
       const s = document.createElement('span'); s.textContent = text;
       k.append(b, s);
       kz.append(k);
     };
+    const u = langUrteil(d);
+    $('lang-urteil').className = 'urteil b-' + u.klasse;
+    $('lang-urteil-zeichen').textContent = u.zeichen;
+    $('lang-urteil-titel').textContent = u.titel;
+    $('lang-urteil-text').textContent = u.text;
+
+    const weg = Math.round(d.abfall * 100);
     kachel(fpsZahl(d.anfang), 'FPS am Anfang');
-    kachel(fpsZahl(d.ende), 'FPS am Ende');
+    kachel(fpsZahl(d.ende), 'FPS am Ende', weg >= 1 ? '−' + weg + ' %' : '', weg >= 20 ? 'rot' : weg >= 10 ? 'gelb' : 'gut');
     kachel(fpsZahl(d.low1), 'FPS 1 % Low');
     kachel(Math.round(d.stabil * 100) + ' %', 'der Zeit stabil');
+    const a = d.akku;
+    if (a && (a.laden || a.ladenEnde)) kachel('lädt', 'Akku (Kabel dran)');
+    else if (a && a.von != null && a.bis != null) {
+      const akkuWeg = Math.round((a.von - a.bis) * 100);
+      kachel((akkuWeg > 0 ? '−' : '') + akkuWeg + ' %', d.dauerSek >= 300 && akkuWeg > 0
+        ? 'Akku (≈ ' + Math.round(akkuWeg * 3600 / d.dauerSek) + ' %/Std.)' : 'Akku');
+    } else kachel('–', 'Akku (nicht lesbar)');
+    kachel(deZahl(d.grob), 'grobe Ruckler (> 50 ms)');
     zeichneVerlauf(d);
+
+    const em = langEmpfehlung(d);
+    const dl = $('lang-empfehlung-liste');
+    dl.textContent = '';
+    for (const [name, wert, warum] of em.zeilen) {
+      const dt = document.createElement('dt'); dt.textContent = name;
+      const dd = document.createElement('dd'); dd.textContent = wert + ' ';
+      const w = document.createElement('span'); w.textContent = '– ' + warum; dd.append(w);
+      dl.append(dt, dd);
+    }
+
     const rat = $('lang-rat');
     rat.textContent = '';
     for (const satz of langRat(d)) { const p = document.createElement('p'); p.textContent = satz; rat.append(p); }
@@ -2363,17 +2583,83 @@ void main() {
     const schritt = d.dauerSek >= 120 ? 6 : 1;
     for (let i = 0; i < d.sek10.length; i += schritt) {
       const teil = d.sek10.slice(i, i + schritt);
+      const f = teil.reduce((x, y) => x + y, 0) / teil.length;
       const tr = document.createElement('tr');
-      const a = document.createElement('td'); a.textContent = mmss(i * 10) + '–' + mmss(Math.min(d.dauerSek, (i + schritt) * 10));
-      const b = document.createElement('td'); b.className = 'zahl';
-      b.textContent = fpsZahl(teil.reduce((x, y) => x + y, 0) / teil.length);
-      tr.append(a, b);
+      const z1 = document.createElement('td'); z1.textContent = mmss(i * 10) + '–' + mmss(Math.min(d.dauerSek, (i + schritt) * 10));
+      const z2 = document.createElement('td'); z2.className = 'zahl'; z2.textContent = fpsZahl(f);
+      const z3 = document.createElement('td'); z3.className = 'zahl';
+      z3.textContent = d.anfang > 0 ? Math.round(f / d.anfang * 100) + ' %' : '–';
+      tr.append(z1, z2, z3);
       tb.append(tr);
     }
-    $('lang-zeit').textContent = 'Gemessen: ' + uhrzeit(d.t) + ' · Grafik ' + stufeName(d.stufe) + ' · ' + mmss(d.dauerSek)
-      + ' Minuten' + (d.hz ? ' · Bildschirm ' + d.hz + ' Hz' : '') + (d.aufl ? ' · ' + d.aufl + ' Pixel' : '')
-      + ' · ' + d.grob + ' grobe Ruckler (> 50 ms)';
+    $('lang-zeit').textContent = 'Gemessen: ' + uhrzeit(d.t) + ' · Grafik ' + stufeName(d.stufe) + ' · '
+      + (d.dauerSek >= 60 ? mmss(d.dauerSek) + ' min' : d.dauerSek + ' s')
+      + (d.hz ? ' · Bildschirm ' + d.hz + ' Hz' : '') + (d.aufl ? ' · ' + d.aufl + ' Pixel' : '');
+    zeigeLangListe(d.t);
   }
+
+  // Frühere Langzeit-Tests (die letzten 8, neuester oben) – zum Vergleichen: kalt gegen warm, Hoch gegen Mittel …
+  const langKurz = d => ({ t: d.t, stufe: d.stufe, dauerSek: d.dauerSek, anfang: d.anfang, ende: d.ende, abfall: d.abfall,
+    stabil: d.stabil, abSek: d.abSek, abgebrochen: !!d.abgebrochen });
+  function merkeLangzeit(d) {
+    const liste = lies('langzeitListe', []);
+    const neu = (Array.isArray(liste) ? liste : []).filter(x => x && x.t && x.t !== d.t);
+    neu.push(langKurz(d));
+    schreib('langzeitListe', neu.sort((p, q) => p.t - q.t).slice(-8));
+  }
+  function zeigeLangListe(aktuell) {
+    const liste = lies('langzeitListe', []);
+    const ul = $('lang-liste');
+    ul.textContent = '';
+    $('lang-frueher').classList.toggle('versteckt', !Array.isArray(liste) || liste.length < 2);
+    if (!Array.isArray(liste)) return;
+    for (const x of liste.filter(x => x && x.t).sort((p, q) => q.t - p.t).slice(0, 6)) {
+      const u = langUrteil(x);
+      const li = document.createElement('li');
+      if (x.t === aktuell) li.className = 'neu';
+      const links = document.createElement('div');
+      const b = document.createElement('b'); b.textContent = stufeName(x.stufe) + ' · ' + (x.dauerSek >= 60 ? mmss(x.dauerSek) + ' min' : x.dauerSek + ' s');
+      const w = document.createElement('span'); w.className = 'leise'; w.textContent = uhrzeit(x.t);
+      links.append(b, w);
+      const fps = document.createElement('span'); fps.className = 'fps'; fps.textContent = fpsZahl(x.anfang) + ' → ' + fpsZahl(x.ende) + ' FPS';
+      const chip = document.createElement('span'); chip.className = 'chip b-' + u.klasse;
+      chip.textContent = u.klasse === 'gut' ? 'stabil' : u.titel.startsWith('Schwankt') ? 'schwankt' : '−' + Math.round(x.abfall * 100) + ' %';
+      li.append(links, fps, chip);
+      ul.append(li);
+    }
+  }
+
+  // Ergebnis als Text kopieren – zum Weiterschicken oder Vergleichen
+  function langText(d) {
+    const u = langUrteil(d), em = langEmpfehlung(d);
+    const zeilen = [
+      'Nova Leistung – Langzeit-Test (' + uhrzeit(d.t) + ')',
+      'Grafik ' + stufeName(d.stufe) + ' · ' + mmss(d.dauerSek) + ' min' + (d.hz ? ' · ' + d.hz + ' Hz' : ''),
+      u.titel + ': ' + u.text,
+      'FPS: Anfang ' + fpsZahl(d.anfang) + ', Ende ' + fpsZahl(d.ende) + ', 1 % Low ' + fpsZahl(d.low1) + ', stabil '
+        + Math.round(d.stabil * 100) + ' %, grobe Ruckler ' + d.grob,
+    ];
+    const a = d.akku;
+    if (a && a.von != null && a.bis != null) zeilen.push('Akku: ' + Math.round(a.von * 100) + ' % → ' + Math.round(a.bis * 100) + ' %'
+      + (a.laden || a.ladenEnde ? ' (hat geladen)' : ''));
+    zeilen.push('Empfehlung: ' + em.zeilen.map(z => z[0] + ' ' + z[1]).join(', '));
+    zeilen.push('Verlauf (FPS je Minute): ' + Array.from({ length: Math.ceil(d.sek10.length / 6) },
+      (_, i) => fpsZahl(d.sek10.slice(i * 6, i * 6 + 6).reduce((x, y) => x + y, 0) / d.sek10.slice(i * 6, i * 6 + 6).length)).join(' · '));
+    return zeilen.join('\n');
+  }
+  $('lang-kopieren').addEventListener('click', async () => {
+    const d = lies('langzeit', null);
+    if (!d) return;
+    const knopf = $('lang-kopieren');
+    try {
+      await navigator.clipboard.writeText(langText(d));
+      knopf.textContent = 'Kopiert ✓';
+    } catch {
+      knopf.textContent = 'Kopieren ging nicht';
+      langMeldung('Kopieren ist hier nicht erlaubt. Mach stattdessen einen Screenshot vom Ergebnis.');
+    }
+    setTimeout(() => { knopf.textContent = 'Ergebnis kopieren'; }, 2500);
+  });
 
   function langMeldung(text) {
     $('lang-meldung').textContent = text;
@@ -2426,6 +2712,9 @@ void main() {
     $('fps-stopp').textContent = 'Beenden';
     $('fps-info').textContent = 'Langzeit-Test startet …';
     $('fps-fortschritt').style.width = '0%';
+    const akkuB = await akkuObjekt();
+    const zeige = langLive(st, dauer, akkuB);
+    $('lang-live').classList.remove('versteckt');
     await vollbild(true);
     const sperre = await wachHalten();
     await pause(400);
@@ -2455,8 +2744,7 @@ void main() {
       $('fps-info').textContent = 'Langzeit · ' + st.name + ' · lädt …';
       await pause(50);
       s = baueStufe(gl, st);
-      roh = await laufeLangzeit(gl, g, s, st, { dauer, aufwaermen: TESTDAUER ? 2000 : 5000,
-        text: 'Langzeit · ' + st.name }, () => abbruch);
+      roh = await laufeLangzeit(gl, g, s, st, { dauer, aufwaermen: TESTDAUER ? 2000 : 5000, zeige }, () => abbruch);
     } catch (e) {
       if (!abbruch) {
         abbruch = e && e.message === 'kein WebGL'
@@ -2481,6 +2769,7 @@ void main() {
       $('fps-stopp').removeEventListener('click', stopp);
       $('fps-stopp').textContent = 'Abbrechen';
       $('fps-buehne').classList.add('versteckt');
+      $('lang-live').classList.add('versteckt');
       document.body.classList.remove('buehne-offen');
       knopf.disabled = false;
       fpsKnopf.disabled = false;
@@ -2500,6 +2789,7 @@ void main() {
       akku: akku0 && akku1 ? { von: akku0.stand, bis: akku1.stand, laden: akku0.laden, ladenEnde: akku1.laden } : null },
       werteLangzeitAus(roh));
     schreib('langzeit', d);
+    merkeLangzeit(d);
     zeigeLangzeit(d);
     if (abbruch && abbruch !== 'Test beendet.') langMeldung(abbruch);
     $('t-lang').scrollIntoView({ block: 'start' });
@@ -2514,7 +2804,7 @@ void main() {
     zeichneVerlauf(d);
   });
   // Für die automatischen Tests: Auswertung mit ausgedachten Zahlen prüfen
-  window.novaLangzeit = { auswerten: werteLangzeitAus, rat: langRat };
+  window.novaLangzeit = { auswerten: werteLangzeitAus, rat: langRat, urteil: langUrteil, empfehlung: langEmpfehlung };
 
   // ---------------------------------------------------------------- Start
   zeigeCheckliste();
@@ -2531,7 +2821,10 @@ void main() {
   setzeLangWahl();
   try {
     const lang = lies('langzeit', null);
-    if (lang && Array.isArray(lang.sek10) && lang.dauerSek) zeigeLangzeit(lang);
+    if (lang && Array.isArray(lang.sek10) && lang.dauerSek) {
+      if (!Array.isArray(lies('langzeitListe', null))) merkeLangzeit(lang);   // Tests von vor der Liste übernehmen
+      zeigeLangzeit(lang);
+    }
   } catch { /* alte oder kaputte Daten – einfach nichts anzeigen */ }
   zeigeHz();
 })();

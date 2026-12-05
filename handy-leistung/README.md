@@ -22,9 +22,14 @@ mit 2-, 3-, 4- und 6-facher Last, wie viel **Reserve** noch da ist. Tabelle mit 
 Grafik-Stufe in Fortnite und Vergleich mit dem letzten Test (weniger FPS danach = Handy bremst wegen Hitze). Gibt der
 Grafikchip auf einer Stufe auf, zählt sie als „zu schwer“.
 **Langzeit-Test (wird das Handy heiß?):** dieselbe Insel 5, 10 oder 20 Minuten am Stück auf einer gewählten Stufe
-(vorgewählt: die Stufe, die beim FPS-Test noch rund 60 FPS schaffte). Danach: Verlauf als Diagramm (FPS je 10 s,
-Wert beim Berühren, auch als Tabelle), FPS am Anfang/Ende, 1 % Low, wie viel der Zeit stabil, **ab welcher Minute die
-FPS sinken** und um wie viel Prozent, Akku-Verbrauch (falls Chrome ihn verrät) und eine Empfehlung für lange Runden.
+(vorgewählt: die Stufe, die beim FPS-Test noch rund 60 FPS schaffte). **Während des Tests** zeigt die Bühne groß die
+FPS, den Vergleich mit dem Anfang (grün „stabil“, gelb „etwas langsamer“, rot „deutlich langsamer“), Restzeit, Akku und
+einen Mini-Verlauf. **Danach:** Urteil oben („Bleibt stabil“ / „Schwankt“ / „Bremst etwas“ / „Bremst deutlich“), sechs
+Kennzahlen (FPS am Anfang/Ende mit Abfall in %, 1 % Low, wie viel der Zeit stabil, Akku samt % pro Stunde, grobe
+Ruckler), Verlauf als Diagramm (FPS je 10 s mit Anfangs-Linie, farbigem Zustands-Streifen und **ab welcher Minute die
+FPS sinken**; Wert beim Berühren, auch als Tabelle mit „% vom Anfang“), eine Box mit konkreten Fortnite-Einstellungen
+für lange Runden (Grafikqualität, FPS-Limit, ggf. 3D-Auflösung), „Ergebnis kopieren“ und die Liste der letzten
+Langzeit-Tests zum Vergleichen (kalt gegen warm, Hoch gegen Mittel).
 Der Bildschirm bleibt während der Tests an (Wake Lock). Beenden geht jederzeit – ab einer Minute zählt das Gemessene.
 Quelle: `web/`, veröffentlicht von `.github/workflows/handy-leistung-web.yml` nach `gh-pages/leistung/`.
 

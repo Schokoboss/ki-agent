@@ -3,6 +3,13 @@
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
 ## 05.12.2026
+- **Web: Langzeit-Test ausgebaut** – während des Tests zeigt die Bühne jetzt groß die FPS, wie viel weniger als am
+  Anfang (mit grün/gelb/rot), die Restzeit, den Akku und einen Mini-Verlauf. Im Ergebnis steht oben ein klares Urteil
+  („Bleibt stabil“ bis „Bremst deutlich“), dazu sechs statt vier Kennzahlen (neu: Akku samt % pro Stunde und grobe
+  Ruckler), im Diagramm eine Linie für den Anfangswert und ein Streifen, der jede 10-Sekunden-Spanne einfärbt. Eine Box
+  sagt konkret, was in Fortnite für lange Runden einzustellen ist (Grafikqualität, FPS-Limit, ggf. 3D-Auflösung).
+  Neu sind außerdem „Ergebnis kopieren“ und die Liste der letzten Langzeit-Tests zum Vergleichen. Behoben: Bei kurzen
+  Tests stand „0:25 Minuten“. Der automatische Web-Test prüft Live-Anzeige, Urteil, Empfehlung und Liste mit.
 - **Lauf-Test: randloses Test-Spiel wieder zurückgenommen** – die Vermutung, die sichtbare Taskleiste lasse den
   Startbildschirm hängen, stimmte nicht: Im Durchlauf danach hing der Startbildschirm schon, bevor Nova Lauf überhaupt
   drückte („Pixel Launcher reagiert nicht“ beim reinen FPS-Messen). Unter der Volllast im Emulator hängt er einfach

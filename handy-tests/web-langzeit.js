@@ -68,9 +68,17 @@ async function langzeitTest(seite, stufe, beendenNach = 0) {
   const t = Date.now();
   await seite.click(`label[for="ls-${stufe}"]`);
   await seite.click('#lang-start');
+  let live = '';
   if (beendenNach) {
     await seite.waitForTimeout(beendenNach);
     await seite.click('#fps-stopp');
+  } else {
+    // Live-Anzeige auf der Bühne: große FPS-Zahl und Vergleich mit dem Anfang
+    live = await seite.waitForFunction(() => {
+      const f = document.getElementById('ll-fps'), v = document.getElementById('ll-vergleich');
+      return f && /\d/.test(f.textContent) && v && /Anfang \d/.test(v.textContent)
+        ? f.textContent + ' FPS · ' + v.textContent + ' · ' + document.getElementById('ll-rest').textContent : false;
+    }, null, { timeout: 120000, polling: 500 }).then(h => h.jsonValue()).catch(() => '');
   }
   await seite.waitForFunction(() => !document.body.classList.contains('buehne-offen') && !document.getElementById('lang-start').disabled,
     null, { timeout: 300000, polling: 500 });
@@ -82,10 +90,14 @@ async function langzeitTest(seite, stufe, beendenNach = 0) {
       kacheln: [...document.querySelectorAll('#lang-zahlen .kennzahl')].map(k => [...k.children].map(c => c.textContent.trim()).join(' ')),
       linie: (document.querySelector('#lang-diagramm path.linie') || { getAttribute: () => '' }).getAttribute('d'),
       rat: [...document.querySelectorAll('#lang-rat p')].map(p => p.textContent),
+      urteil: (document.getElementById('lang-urteil-titel') || {}).textContent || '',
+      empfehlung: [...document.querySelectorAll('#lang-empfehlung-liste dt')].map(d => d.textContent + ' ' + d.nextElementSibling.textContent),
+      streifen: document.querySelectorAll('#lang-diagramm rect[class^="st-"]').length,
+      liste: document.querySelectorAll('#lang-liste li').length,
       gespeichert: JSON.parse(localStorage.getItem('langzeit') || 'null'),
       dauer,
     };
-  }, Date.now() - t);
+  }, Date.now() - t).then(r => Object.assign(r, { live }));
 }
 
 (async () => {
@@ -183,9 +195,12 @@ async function langzeitTest(seite, stufe, beendenNach = 0) {
       const l = await langzeitTest(seite, 'niedrig');
       const g = l.gespeichert || {};
       const punkte = (l.linie.match(/[ML]/g) || []).length;
-      pruefe(!l.meldung && l.sichtbar && g.dauerSek === 40 && !g.abgebrochen && l.kacheln.length === 4 && punkte >= 4 && l.rat.length >= 2,
-        'Langzeit-Test läuft durch und zeigt Verlauf und Auswertung',
-        l.meldung || `${g.dauerSek} s gemessen in ${(l.dauer / 1000).toFixed(0)} s · ${l.kacheln.join(' | ')} · ${punkte} Punkte im Verlauf`);
+      pruefe(!l.meldung && l.sichtbar && g.dauerSek === 40 && !g.abgebrochen && l.kacheln.length === 6 && punkte >= 4 && l.rat.length >= 2
+        && l.urteil && l.empfehlung.length >= 2 && l.streifen === punkte,
+        'Langzeit-Test läuft durch und zeigt Urteil, Kennzahlen, Verlauf und Empfehlung',
+        l.meldung || `${g.dauerSek} s gemessen in ${(l.dauer / 1000).toFixed(0)} s · „${l.urteil}“ · ${l.kacheln.join(' | ')} · `
+          + `${punkte} Punkte im Verlauf · ${l.empfehlung.join(' / ')}`);
+      pruefe(!!l.live, 'Während des Langzeit-Tests: Live-Anzeige mit FPS, Vergleich zum Anfang und Restzeit', l.live || 'nichts angezeigt');
       notizen.push(`Langzeit-Test (40 s, Niedrig, Software-Grafik): ${(l.rat[0] || '').slice(0, 140)}`);
       const karte = await seite.$('section[aria-labelledby="t-lang"]');
       if (karte) await karte.screenshot({ path: path.join(OUT, 'web-langzeit.png') });
@@ -196,6 +211,7 @@ async function langzeitTest(seite, stufe, beendenNach = 0) {
       pruefe(b.sichtbar && gb.abgebrochen === true && gb.dauerSek >= 20 && gb.dauerSek < 40 && /beendet/.test(b.rat[0] || ''),
         'Langzeit-Test vorzeitig beendet: zeigt, was bis dahin gemessen wurde',
         b.meldung || `${gb.dauerSek} s · „${(b.rat[0] || '').slice(0, 80)}“`);
+      pruefe(b.liste >= 2, 'Frühere Langzeit-Tests stehen in der Liste', `${b.liste} Einträge`);
 
       // Auswertung mit ausgedachten Zahlen: 10 min, ab Minute 6 von 60 auf 45 FPS; und 10 min gleichmäßig am Limit
       const a = await seite.evaluate(() => {
@@ -206,12 +222,19 @@ async function langzeitTest(seite, stufe, beendenNach = 0) {
         };
         const heiss = lauf(Array.from({ length: 600 }, (_, i) => i < 360 ? 60 : 45));
         const kalt = lauf(Array.from({ length: 600 }, (_, i) => 60 - (i % 13 === 0 ? 1 : 0)));
-        return { heiss, heissRat: window.novaLangzeit.rat(heiss), kalt, kaltRat: window.novaLangzeit.rat(kalt) };
+        const nl = window.novaLangzeit;
+        return { heiss, heissRat: nl.rat(heiss), kalt, kaltRat: nl.rat(kalt),
+          heissUrteil: nl.urteil ? nl.urteil(heiss).titel : '', kaltUrteil: nl.urteil ? nl.urteil(kalt).titel : '',
+          heissEmpf: nl.empfehlung ? nl.empfehlung(heiss) : {}, kaltEmpf: nl.empfehlung ? nl.empfehlung(kalt) : {} };
       });
       pruefe(a.heiss.abSek === 360 && Math.round(a.heiss.abfall * 100) === 25 && /Ab Minute 6 sinken die FPS/.test(a.heissRat[0]),
         'Langzeit-Auswertung erkennt Bremsen wegen Hitze („Ab Minute 6 … −25 %“)', a.heissRat[0]);
       pruefe(a.kalt.abSek === null && a.kalt.abfall < 0.1 && /kein Bremsen/.test(a.kaltRat[0]),
         'Langzeit-Auswertung: kein Fehlalarm, wenn die FPS gleich bleiben', a.kaltRat[0]);
+      pruefe(a.heissUrteil === 'Bremst deutlich' && a.heissEmpf.stufe === 'mittel' && a.heissEmpf.limit === 45
+        && a.kaltUrteil === 'Bleibt stabil' && a.kaltEmpf.stufe === 'hoch' && a.kaltEmpf.limit === 60,
+        'Langzeit-Urteil und Fortnite-Empfehlung passen (heiß: Mittel + Limit 45 · kühl: Hoch + Limit 60)',
+        `heiß: ${a.heissUrteil}, ${a.heissEmpf.stufe}/${a.heissEmpf.limit} · kühl: ${a.kaltUrteil}, ${a.kaltEmpf.stufe}/${a.kaltEmpf.limit}`);
     } catch (e) {
       pruefe(false, 'Langzeit-Test läuft durch und zeigt Verlauf und Auswertung', String(e).split('\n')[0]);
     }
@@ -256,7 +279,7 @@ async function langzeitTest(seite, stufe, beendenNach = 0) {
   }
   if (await seite.$('#lang-zahlen')) {
     const k = await seite.$$eval('#lang-zahlen .kennzahl', z => z.length);
-    pruefe(k === 4, 'Nach dem Neuladen steht das Langzeit-Ergebnis da', `${k} Kennzahlen`);
+    pruefe(k === 6, 'Nach dem Neuladen steht das Langzeit-Ergebnis da', `${k} Kennzahlen`);
   }
   pruefe(jsFehler.length === 0, 'Keine JavaScript-Fehler', jsFehler.slice(0, 3).join(' | '));
   await browser.close();
