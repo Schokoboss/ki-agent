@@ -291,6 +291,74 @@ def bild_speichern(name):
         print("Bildschirmfoto fehlgeschlagen:", ex)
 
 
+def vorschau_png(breite=480):
+    """Kleines PNG vom Bildschirm (für die Diagnose im Job-Protokoll, als Base64)."""
+    import base64
+    import zlib
+    w, h, px = bildschirmfoto()
+    f = max(1, w // breite)
+    bw, bh = w // f, h // f
+    zeilen = bytearray()
+    for y in range(bh):
+        zeilen.append(0)
+        z = y * f * w * 4
+        for x in range(bw):
+            i = z + x * f * 4
+            zeilen += px[i:i + 3]
+
+    def stueck(art, daten):
+        return (len(daten).to_bytes(4, "big") + art + daten
+                + (zlib.crc32(art + daten) & 0xFFFFFFFF).to_bytes(4, "big"))
+    png = (b"\x89PNG\r\n\x1a\n" + stueck(b"IHDR", bw.to_bytes(4, "big") + bh.to_bytes(4, "big") + bytes([8, 2, 0, 0, 0]))
+           + stueck(b"IDAT", zlib.compress(bytes(zeilen), 9)) + stueck(b"IEND", b""))
+    return w, h, base64.b64encode(png).decode()
+
+
+def diagnose_beruehrung(name, bild=True):
+    """Warum kommt keine Berührung im Spiel an? Fenster, Drehung, Eingabe-Warteschlange und ein kleines Bild
+    ins Job-Protokoll schreiben (die Artefakte sind von außen nicht immer abrufbar)."""
+    print(f"----- Diagnose {name} -----", flush=True)
+    try:
+        t = sh("dumpsys window displays")
+        print("Fenster/Drehung:", " | ".join(sorted(set(re.findall(
+            r"(?:mCurrentFocus|mFocusedApp|mRotation|mCurrentRotation|mLastOrientation|cur)=[^\s,}]+", t)))[:12]))
+        t = sh("dumpsys power")
+        print("Bildschirm:", " | ".join(re.findall(r"(?:mWakefulness|Display Power: state|mHoldingDisplaySuspendBlocker)=?[^\n]*", t)[:4]))
+        t = sh("dumpsys input")
+        zeilen = t.splitlines()
+        wichtig = re.compile(r"TouchState|TouchedWindow|touchedWindows|RecentQueue|PendingEvent|InboundQueue|Dropp|"
+                             r"LastDrop|orientation=|logicalFrame|SurfaceOrientation|ViewportOrientation|"
+                             r"MotionEvent\(|name='|frame=\[|touchableRegion|inputConfig|flags=", re.IGNORECASE)
+        n = 0
+        for z in zeilen:
+            if wichtig.search(z):
+                print("  " + z.strip()[:230])
+                n += 1
+                if n >= 140:
+                    print("  …")
+                    break
+        t = sh("dumpsys accessibility")
+        print("Bedienungshilfe:", " | ".join(z.strip()[:160] for z in t.splitlines()
+              if re.search(r"gesture|Gesture|InputFilter|inputFilter|touch|Touch|motion|Motion", z))[:1500])
+        if not bild:
+            print("----- Ende Diagnose -----", flush=True)
+            return
+        w, h, b64 = vorschau_png()
+        # Kommt eine Berührung direkt per adb (ohne Bedienungshilfe) im Spiel an?
+        vor = (spiel_stats() or {}).get("downs")
+        tippe(min(w, h) // 2, min(w, h) // 2)      # liegt im Hoch- wie im Querformat im Spiel
+        warte(3)
+        print(f"Test-Tipp per adb ins Spiel: DOWN {vor} → {(spiel_stats() or {}).get('downs')}", flush=True)
+        print(f"Bildschirmfoto {w}x{h}, verkleinert:")
+        print(f"----- BILD {name} -----")
+        for i in range(0, len(b64), 200):
+            print(b64[i:i + 200])
+        print("----- BILD ENDE -----", flush=True)
+    except Exception as ex:   # Diagnose darf den Test nie stoppen
+        print("Diagnose fehlgeschlagen:", ex, flush=True)
+    print("----- Ende Diagnose -----", flush=True)
+
+
 # =========================================================================== Nova Lauf
 
 GRUEN = mische(0x2E7D32)
@@ -639,8 +707,11 @@ def test_lauf():
     tippe(knopf[0], knopf[1])
     warte(4)
     s = spiel_stats() or {}
-    b.pruefe(s.get("unten") is True and s.get("downs") == 1, "W gedrückt: Finger liegt auf dem Joystick",
-             f"DOWN {s.get('downs')}, unten={s.get('unten')}")
+    if not b.pruefe(s.get("unten") is True and s.get("downs") == 1, "W gedrückt: Finger liegt auf dem Joystick",
+                    f"DOWN {s.get('downs')}, unten={s.get('unten')}"):
+        diagnose_beruehrung("erster Start")
+    else:
+        diagnose_beruehrung("erster Start (klappt – zum Vergleich)", bild=False)
     b.pruefe(s.get("schubY", 0) < -100, "Joystick wird nach vorne geschoben",
              f"{s.get('schubY')} px nach oben (Start {s.get('ersteX')},{s.get('ersteY')})")
     b.pruefe(lauf_knopf(ROT, 3) is not None, "Knopf wird rot (läuft)")
@@ -711,7 +782,8 @@ def test_lauf():
     if knopf:
         tippe(knopf[0], knopf[1])
         s1 = warte_bis_unten(15)
-        b.pruefe(s1.get("unten") is True, "Zweiter Start klappt", f"DOWN {s1.get('downs')}")
+        if not b.pruefe(s1.get("unten") is True, "Zweiter Start klappt", f"DOWN {s1.get('downs')}"):
+            diagnose_beruehrung("zweiter Start")
         sh("input keyevent KEYCODE_HOME")
         warte(4)
         b.pruefe(lauf_knopf(GRUEN, 1) is None and lauf_knopf(ROT, 1) is None,
