@@ -3,11 +3,12 @@
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
 ## 05.12.2026
-- **Test-Spiel randlos wie echte Spiele** – Roblox und Fortnite blenden Status- und Navigationsleiste aus; die
-  Attrappe tat das nicht. Dadurch blieb im Emulator die Taskleiste des Startbildschirms sichtbar und bekam bei jedem
-  neuen Druck von Nova Lauf eine Meldung. Unter Volllast hing der Startbildschirm daran, Android startete ihn neu, und
-  seine Meldungen ließen Nova Lauf (richtigerweise vorsichtig) aufhören. Jetzt läuft die Attrappe randlos. Bei Fehlern
-  zeigt der Lauf-Test zusätzlich, was Android mit den Apps gemacht hat (hängt, beendet, neu gestartet).
+- **Lauf-Test: randloses Test-Spiel wieder zurückgenommen** – die Vermutung, die sichtbare Taskleiste lasse den
+  Startbildschirm hängen, stimmte nicht: Im Durchlauf danach hing der Startbildschirm schon, bevor Nova Lauf überhaupt
+  drückte („Pixel Launcher reagiert nicht“ beim reinen FPS-Messen). Unter der Volllast im Emulator hängt er einfach
+  und arbeitet danach liegengebliebene Meldungen ab – eine davon sieht für Nova Lauf aus wie „Startbildschirm vorne“,
+  und Nova Lauf hört sicherheitshalber auf, obwohl das Spiel vorne bleibt. Das Protokoll zeigt jetzt gezielt, was
+  Android mit dem Startbildschirm macht, und jede Minute, welche App wirklich vorne ist.
 - **Leistungs-Test: 28 von 28** – nach Hintergrund-Messung und frischem Spielstart läuft Nova Leistung 10 Minuten
   ohne ANR durch.
 - **Nova Lauf: nur bei echtem App-Wechsel aufhören** – im 10-min-Test hörte Nova Lauf nach 4 Minuten von selbst auf,

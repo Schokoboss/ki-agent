@@ -81,8 +81,6 @@ def wach_halten():
     # Abstürze und ANRs unserer Apps stehen weiter im Protokoll (Prüfung „Kein Absturz / ANR“).
     sh("settings put global hide_error_dialogs 1")
     sh("settings put secure anr_show_background 0")
-    # Spiele laufen randlos (Leisten ausgeblendet); der einmalige Hinweis dazu soll keine Berührung abfangen.
-    sh("settings put secure immersive_mode_confirmations confirmed")
     # Hinweis: Im Emulator-Image erscheint das Launcher-Fenster trotzdem manchmal – darum schließt der Test es
     # vor wichtigen Schritten mit „Warten“ (schliesse_systemdialog).
 
@@ -610,14 +608,15 @@ def lauf_protokoll(b):
         system_ereignisse()
 
 
-def system_ereignisse():
-    """Was Android mit Apps gemacht hat (ANR, beendet, neu gestartet, nach vorne geholt) – die letzten 40 Einträge.
-    Zeigt z. B., ob der Startbildschirm im Hintergrund hing und neu gestartet wurde."""
+def system_ereignisse(paket="com.google.android.apps.nexuslauncher"):
+    """Was Android mit dem Startbildschirm gemacht hat (hängt, beendet, neu gestartet, Activity erzeugt/fortgesetzt/
+    gestoppt, vorne) – dazu jedes ANR und jeder Wechsel der vorderen App. Zeigt, warum der Startbildschirm sich
+    meldet, obwohl das Spiel vorne bleibt."""
     t = adb("logcat", "-d", "-v", "time", "-b", "events", check=False, timeout=60)
-    tags = ("am_anr", "am_kill", "am_proc_died", "am_proc_start", "wm_set_resumed_activity", "am_crash")
-    zeilen = [z for z in t.splitlines() if any(f"/{g}(" in z for g in tags)]
-    print("----- Android-Ereignisse (ANR, beendet, gestartet, vorne) -----")
-    print("\n".join(zeilen[-40:]) or "(keine)")
+    zeilen = [z for z in t.splitlines()
+              if paket in z or "/am_anr(" in z or "/wm_set_resumed_activity(" in z or "/am_crash(" in z]
+    print(f"----- Android-Ereignisse: {paket}, ANR, vordere App (letzte 60) -----")
+    print("\n".join(zeilen[-60:]) or "(keine)")
     print("----- Ende Ereignisse -----", flush=True)
 
 
@@ -819,8 +818,8 @@ def test_lauf():
         b.tabelle.append([round((time.time() - t0) / 60, 1), "ja" if s.get("unten") else "NEIN", s.get("downs"),
                           s.get("ups"), s.get("cancels"), f"{s.get('maxLueckeMs')} ms", f"{anteil * 100:.1f} %",
                           f"{f['fps']:.1f}" if f else "–", f"{f['ruckler']:.1f} %" if f else "–", f"{m / 1024:.1f}"])
-        print(f"[{(time.time() - t0) / 60:5.1f} min] {json.dumps({k: v for k, v in s.items() if k != 'verlauf'})} pss={m}",
-              flush=True)
+        print(f"[{(time.time() - t0) / 60:5.1f} min] {json.dumps({k: v for k, v in s.items() if k != 'verlauf'})} pss={m} "
+              f"vorne={vorne()}", flush=True)
         dialog = systemdialog()
         if dialog:   # nur notieren – ein Tipp zum Schließen würde Nova Laufs gehaltenen Finger stören
             b.notiz(f"Minute {(time.time() - t0) / 60:.1f}: Android-Fenster „{dialog}“ liegt über dem Spiel")
