@@ -328,7 +328,7 @@
   }
 
   async function messen() {
-    if (fpsLaeuft) return;
+    if (fpsLaeuft || langLaeuft) return;
     const knopf = $('messen');
     knopf.disabled = true;
     knopf.textContent = 'Misst … nicht wegwechseln';
@@ -337,23 +337,36 @@
     let abgebrochen = false;
     const weg = () => { if (document.hidden) abgebrochen = true; };
     document.addEventListener('visibilitychange', weg);
+    // Eine Messung in kurzen Stücken. Kurze Störungen (eine andere App, der Browser räumt auf) bremsen nur einzelne
+    // Stücke – Hitze bremst alle. Darum zählt das Mittel aus dem 2.- bis 4.-besten Stück (der allerbeste bleibt außen vor).
+    const messeStuecke = async stuecke => {
+      const werte = [];
+      for (let i = 0; i < stuecke && !abgebrochen; i++) {
+        await pause(25);                            // Bildschirm kurz atmen lassen
+        werte.push(rechne(260));
+        $('fortschritt').style.width = Math.round((i + 1) / stuecke * 100) + '%';
+      }
+      werte.sort((a, b) => a - b);
+      const n = werte.length;
+      return n >= 4 ? Math.round((werte[n - 2] + werte[n - 3] + werte[n - 4]) / 3 / 100) : 0;   // handliche Punkte
+    };
     try {
       await pause(60);
       rechne(400);                                  // aufwärmen: Chip auf Touren bringen
-      const werte = [];
-      for (let i = 0; i < 6 && !abgebrochen; i++) {
-        await pause(40);                            // Bildschirm kurz atmen lassen
-        werte.push(rechne(500));
-        $('fortschritt').style.width = Math.round((i + 1) / 6 * 100) + '%';
+      let p = await messeStuecke(12);
+      const kaltVorher = lies('kalt', 0);
+      // Sieht es nach Bremsen aus, zur Sicherheit kurz nachmessen: Hitze bleibt, eine kurze Störung nicht.
+      if (!abgebrochen && kaltVorher && p < kaltVorher * 0.9) {
+        knopf.textContent = 'Misst zur Sicherheit nochmal …';
+        $('fortschritt').style.width = '0%';
+        await pause(150);
+        p = Math.max(p, await messeStuecke(8));
       }
       if (abgebrochen) {
         $('rat').textContent = 'Messung abgebrochen – bitte in Chrome bleiben, bis sie fertig ist.';
         $('ergebnis').classList.remove('versteckt');
         return;
       }
-      werte.sort((a, b) => a - b);
-      const p = Math.round((werte[2] + werte[3]) / 2 / 100);   // Median, in handliche Punkte
-      const kaltVorher = lies('kalt', 0);
       const kalt = Math.max(kaltVorher, p);                     // bester Wert = kalt
       schreib('kalt', kalt);
       const verlauf = lies('verlauf', []);
