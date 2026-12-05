@@ -3,6 +3,10 @@
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
 ## 05.12.2026
+- **Nova Leistung Web: Leistungs-Test ohne Fehlalarme** – im Web-Test zeigte die Seite ohne jedes Bremsen einmal
+  „Bremst deutlich“ (77 %), weil der Rechner kurz mit anderem beschäftigt war. Jetzt wird in 12 kurzen Stücken gemessen
+  und das Mittel der guten Stücke gezählt (Hitze bremst alle Stücke, eine kurze Störung nur einzelne). Sieht es nach
+  Bremsen aus, misst die Seite zur Sicherheit gleich nochmal kurz nach.
 - **Nova Leistung Web: Langzeit-Test 5/10/20 Minuten** – die 3D-Insel läuft am Stück wie eine lange Runde Fortnite;
   danach Verlauf als Diagramm, FPS am Anfang/Ende, 1 % Low, Stabilität, „Ab Minute X sinken die FPS um Y %“ und
   Akku-Verbrauch. Bildschirm bleibt an (auch beim FPS-Test). Im Web-Test geprüft: Durchlauf, vorzeitiges Beenden,
