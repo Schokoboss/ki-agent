@@ -33,6 +33,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /** Leistungs-Check vor dem Spielen, Live-Temperatur, Spiele mit Hitze-Anzeige starten, letzte Runde. */
@@ -44,12 +46,18 @@ public class MainActivity extends Activity {
     private static final int GUT = 0, MITTEL = 1, SCHLECHT = 2, INFO = 3;
 
     private final Handler h = new Handler(Looper.getMainLooper());
+    /** Abfragen bei Android laufen im Hintergrund (siehe {@link Werker}), angezeigt wird im Haupt-Faden. */
+    private final Handler hinten = Werker.handler();
     private TextView hitzeGross, hitzeText, lastText, rundeText;
     private ProgressBar lastBalken;
     private LinearLayout checkListe, laeuftZeile;
-    private float letzteLast = Float.NaN;
+    private float letzteLast = Float.NaN;   // nur im Hintergrund benutzt
     private float maxHz;
     private String wartendesPaket, wartenderName;
+    // Nur im Haupt-Faden benutzt:
+    private boolean liveUnterwegs, pruefeUnterwegs, pruefeNochmal;
+    private int liveStufe = -1;
+    private String checkGezeigt;
 
     private final Runnable takt = new Runnable() {
         @Override public void run() {
@@ -57,6 +65,7 @@ public class MainActivity extends Activity {
             h.postDelayed(this, 2000);
         }
     };
+    private final Runnable pruefeSpaeter = this::pruefe;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -118,7 +127,10 @@ public class MainActivity extends Activity {
         checkListe = new LinearLayout(this);
         checkListe.setOrientation(LinearLayout.VERTICAL);
         l.addView(checkListe);
-        knopf(l, "Neu prüfen", v -> pruefe());
+        knopf(l, "Neu prüfen", v -> {
+            checkGezeigt = null;   // auch bei gleichem Ergebnis neu aufbauen – man sieht, dass geprüft wurde
+            pruefe();
+        });
 
         // --- Tipps
         ueberschrift(l, "In Fortnite einstellen");
@@ -171,12 +183,13 @@ public class MainActivity extends Activity {
         }
         h.post(takt);
         pruefe();
-        h.postDelayed(this::pruefe, 800);   // Bildschirm-Hz erst nach dem Umschalten messen
+        h.postDelayed(pruefeSpaeter, 800);   // Bildschirm-Hz erst nach dem Umschalten messen
     }
 
     @Override
     protected void onPause() {
         h.removeCallbacks(takt);
+        h.removeCallbacks(pruefeSpaeter);
         super.onPause();
     }
 
@@ -222,79 +235,153 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ Live-Anzeige
 
+    /** Misst im Hintergrund und zeigt danach an. Läuft noch eine Messung, wird keine zweite angestoßen. */
     private void aktualisiereLive() {
-        Messung m = Messung.jetzt(this, true);
-        if (Float.isNaN(m.last)) m.last = letzteLast; else letzteLast = m.last;
+        if (liveUnterwegs) return;
+        liveUnterwegs = true;
+        hinten.post(() -> {
+            Messung m = Messung.jetzt(this, true);
+            if (Float.isNaN(m.last)) m.last = letzteLast; else letzteLast = m.last;
+            String bericht = new Runde(this).bericht();
+            boolean dienst = HitzeDienst.laeuft;
+            h.post(() -> {
+                liveUnterwegs = false;
+                if (!isDestroyed()) zeigeLive(m, bericht, dienst);
+            });
+        });
+    }
+
+    /** Ändert nur, was sich wirklich geändert hat – jedes Neuzeichnen kostet unter Volllast Zeit. */
+    private void zeigeLive(Messung m, String bericht, boolean dienst) {
         int st = m.stufe();
-        hitzeGross.setText((Float.isNaN(m.grad) ? "–" : String.format(Locale.GERMANY, "%.1f °C", m.grad))
+        setze(hitzeGross, (Float.isNaN(m.grad) ? "–" : String.format(Locale.GERMANY, "%.1f °C", m.grad))
                 + "  " + Messung.name(st));
-        hitzeGross.setTextColor(Messung.textFarbe(st));
-        hitzeGross.setBackground(rund(Messung.farbe(st), dp(16)));
-        hitzeText.setText("Akku-Temperatur · " + Messung.drossel(m.thermik)
+        if (st != liveStufe) {
+            liveStufe = st;
+            hitzeGross.setTextColor(Messung.textFarbe(st));
+            hitzeGross.setBackground(rund(Messung.farbe(st), dp(16)));
+            lastBalken.setProgressTintList(ColorStateList.valueOf(Messung.farbe(st)));
+        }
+        setze(hitzeText, "Akku-Temperatur · " + Messung.drossel(m.thermik)
                 + (m.akku >= 0 ? " · Akku " + m.akku + " %" + (m.laedt ? " (lädt)" : "") : ""));
         int p = m.lastProzent();
         if (p >= 0) {
-            lastBalken.setVisibility(View.VISIBLE);
-            lastBalken.setProgress(p);
-            lastBalken.setProgressTintList(ColorStateList.valueOf(Messung.farbe(st)));
-            lastText.setText("Hitze-Last: " + p + " %  (bei 100 % bremst das Handy stark)");
+            sichtbar(lastBalken, true);
+            if (lastBalken.getProgress() != p) lastBalken.setProgress(p);
+            setze(lastText, "Hitze-Last: " + p + " %  (bei 100 % bremst das Handy stark)");
         } else {
-            lastBalken.setVisibility(View.GONE);
-            lastText.setText("");
+            sichtbar(lastBalken, false);
+            setze(lastText, "");
         }
-        laeuftZeile.setVisibility(HitzeDienst.laeuft ? View.VISIBLE : View.GONE);
-        String bericht = new Runde(this).bericht();
-        rundeText.setText(bericht != null ? bericht
+        sichtbar(laeuftZeile, dienst);
+        setze(rundeText, bericht != null ? bericht
                 : "Noch keine Runde. Starte ein Spiel oben – danach steht hier, wie heiß es wurde und ab wann.");
+    }
+
+    private static void setze(TextView t, String s) {
+        if (!s.contentEquals(t.getText())) t.setText(s);
+    }
+
+    private static void sichtbar(View v, boolean ja) {
+        int soll = ja ? View.VISIBLE : View.GONE;
+        if (v.getVisibility() != soll) v.setVisibility(soll);
     }
 
     // ------------------------------------------------------------------ Check
 
+    /** Check im Hintergrund sammeln, danach anzeigen. Wird währenddessen nochmal geprüft, folgt ein zweiter Durchgang. */
     private void pruefe() {
+        if (pruefeUnterwegs) {
+            pruefeNochmal = true;
+            return;
+        }
+        pruefeUnterwegs = true;
+        Display d = anzeige();
+        float hz = maxHz;
+        hinten.post(() -> {
+            List<Zeile> z = sammleCheck(d, hz);
+            h.post(() -> {
+                pruefeUnterwegs = false;
+                if (isDestroyed()) return;
+                zeigeCheck(z);
+                if (pruefeNochmal) {
+                    pruefeNochmal = false;
+                    pruefe();
+                }
+            });
+        });
+    }
+
+    /** Eine Zeile im Check: Punkt (grün/orange/rot/grau), Titel, Erklärung, optional ein Knopf. */
+    private static final class Zeile {
+        final int status;
+        final String titel, text, knopfText;
+        final Runnable aktion;
+
+        Zeile(int status, String titel, String text, String knopfText, Runnable aktion) {
+            this.status = status;
+            this.titel = titel;
+            this.text = text;
+            this.knopfText = knopfText;
+            this.aktion = aktion;
+        }
+    }
+
+    private void zeigeCheck(List<Zeile> liste) {
+        StringBuilder k = new StringBuilder();
+        for (Zeile z : liste) k.append(z.status).append('|').append(z.titel).append('|').append(z.text).append('\n');
+        String schluessel = k.toString();
+        if (schluessel.equals(checkGezeigt)) return;   // nichts geändert – nicht neu aufbauen
+        checkGezeigt = schluessel;
         checkListe.removeAllViews();
+        for (Zeile z : liste) zeile(z.status, z.titel, z.text, z.knopfText, z.aktion);
+    }
+
+    /** Läuft im Hintergrund: fragt Android ab und baut daraus die Zeilen (noch keine Views). */
+    private List<Zeile> sammleCheck(Display d, float maxHz) {
+        List<Zeile> z = new ArrayList<>();
         Messung m = Messung.jetzt(this, false);
 
         PowerManager pm = getSystemService(PowerManager.class);
         if (pm != null && pm.isPowerSaveMode()) {
-            zeile(SCHLECHT, "Energiesparmodus ist an",
+            z.add(new Zeile(SCHLECHT, "Energiesparmodus ist an",
                     "Bremst Spiele stark und begrenzt den Bildschirm auf 60 Hz.",
-                    "Energiesparmodus öffnen", () -> oeffne(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)));
+                    "Energiesparmodus öffnen", () -> oeffne(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))));
         } else {
-            zeile(GUT, "Energiesparmodus ist aus", "Gut so.", null, null);
+            z.add(new Zeile(GUT, "Energiesparmodus ist aus", "Gut so.", null, null));
         }
 
         int st = m.stufe();
         String grad = Float.isNaN(m.grad) ? "" : String.format(Locale.GERMANY, " (%.0f °C)", m.grad);
         if (st >= 2) {
-            zeile(SCHLECHT, "Handy ist schon zu warm" + grad,
-                    "Erst ein paar Minuten abkühlen lassen (Hülle ab, nicht laden) – sonst bremst es von Anfang an.", null, null);
+            z.add(new Zeile(SCHLECHT, "Handy ist schon zu warm" + grad,
+                    "Erst ein paar Minuten abkühlen lassen (Hülle ab, nicht laden) – sonst bremst es von Anfang an.", null, null));
         } else if (st == 1) {
-            zeile(MITTEL, "Handy ist warm" + grad, "Geht, aber kühler wäre besser.", null, null);
+            z.add(new Zeile(MITTEL, "Handy ist warm" + grad, "Geht, aber kühler wäre besser.", null, null));
         } else {
-            zeile(GUT, "Temperatur gut" + grad, "Kühl – beste Voraussetzung.", null, null);
+            z.add(new Zeile(GUT, "Temperatur gut" + grad, "Kühl – beste Voraussetzung.", null, null));
         }
 
         if (m.laedt) {
-            zeile(MITTEL, "Lädt gerade",
-                    "Laden beim Zocken macht das Handy zusätzlich heiß. Wenn der Akku reicht: Kabel ab.", null, null);
+            z.add(new Zeile(MITTEL, "Lädt gerade",
+                    "Laden beim Zocken macht das Handy zusätzlich heiß. Wenn der Akku reicht: Kabel ab.", null, null));
         } else {
-            zeile(GUT, "Lädt nicht", "Gut – so bleibt es kühler.", null, null);
+            z.add(new Zeile(GUT, "Lädt nicht", "Gut – so bleibt es kühler.", null, null));
         }
         if (m.akku >= 0 && m.akku < 20) {
-            zeile(MITTEL, "Akku nur " + m.akku + " %",
-                    "Bei wenig Akku kann der Energiesparmodus von allein angehen. Besser vorher laden.", null, null);
+            z.add(new Zeile(MITTEL, "Akku nur " + m.akku + " %",
+                    "Bei wenig Akku kann der Energiesparmodus von allein angehen. Besser vorher laden.", null, null));
         }
 
-        Display d = anzeige();
         if (d != null && maxHz > 65f) {
             float hz = d.getRefreshRate();
             if (hz < maxHz - 2f) {
-                zeile(MITTEL, String.format(Locale.GERMANY, "Bildschirm läuft mit %.0f Hz statt %.0f Hz", hz, maxHz),
+                z.add(new Zeile(MITTEL, String.format(Locale.GERMANY, "Bildschirm läuft mit %.0f Hz statt %.0f Hz", hz, maxHz),
                         "„Flüssiges Display“ einschalten (Einstellungen → Display). Kann auch am Energiesparmodus "
                                 + "oder an Hitze liegen. Ohne das gehen in Fortnite keine 90/120 FPS.",
-                        "Display-Einstellungen öffnen", () -> oeffne(new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
+                        "Display-Einstellungen öffnen", () -> oeffne(new Intent(Settings.ACTION_DISPLAY_SETTINGS))));
             } else {
-                zeile(GUT, String.format(Locale.GERMANY, "Bildschirm: %.0f Hz", maxHz), "Flüssiges Display ist an.", null, null);
+                z.add(new Zeile(GUT, String.format(Locale.GERMANY, "Bildschirm: %.0f Hz", maxHz), "Flüssiges Display ist an.", null, null));
             }
         }
 
@@ -303,14 +390,14 @@ public class MainActivity extends Activity {
             double gb = fs.getAvailableBytes() / 1e9;
             String t = String.format(Locale.GERMANY, "%.1f GB Speicher frei", gb);
             if (gb < 5) {
-                zeile(SCHLECHT, "Nur " + t, "Fortnite braucht Platz für Updates, und ein volles Handy wird langsamer. "
+                z.add(new Zeile(SCHLECHT, "Nur " + t, "Fortnite braucht Platz für Updates, und ein volles Handy wird langsamer. "
                         + "Lösch Videos oder Apps, die du nicht brauchst.", "Speicher öffnen",
-                        () -> oeffne(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)));
+                        () -> oeffne(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))));
             } else if (gb < 10) {
-                zeile(MITTEL, t, "Etwas knapp – mindestens 10 GB frei ist besser.", "Speicher öffnen",
-                        () -> oeffne(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)));
+                z.add(new Zeile(MITTEL, t, "Etwas knapp – mindestens 10 GB frei ist besser.", "Speicher öffnen",
+                        () -> oeffne(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))));
             } else {
-                zeile(GUT, t, "Genug Platz.", null, null);
+                z.add(new Zeile(GUT, t, "Genug Platz.", null, null));
             }
         } catch (RuntimeException ignored) { }
 
@@ -321,16 +408,17 @@ public class MainActivity extends Activity {
             double frei = mi.availMem / 1e9, gesamt = mi.totalMem / 1e9;
             String t = String.format(Locale.GERMANY, "Arbeitsspeicher: %.1f von %.0f GB frei", frei, gesamt);
             if (mi.lowMemory || frei < 1.5) {
-                zeile(MITTEL, t, "Wenig frei. Das Handy einmal neu starten räumt am gründlichsten auf – "
-                        + "oder offene Apps schließen (vom unteren Rand hochwischen und halten).", null, null);
+                z.add(new Zeile(MITTEL, t, "Wenig frei. Das Handy einmal neu starten räumt am gründlichsten auf – "
+                        + "oder offene Apps schließen (vom unteren Rand hochwischen und halten).", null, null));
             } else {
-                zeile(GUT, t, "Genug frei.", null, null);
+                z.add(new Zeile(GUT, t, "Genug frei.", null, null));
             }
         }
 
         if (getPackageManager().getLaunchIntentForPackage(FORTNITE) == null) {
-            zeile(INFO, "Fortnite nicht gefunden", "Ist Fortnite installiert? Dann sollte es hier erkannt werden.", null, null);
+            z.add(new Zeile(INFO, "Fortnite nicht gefunden", "Ist Fortnite installiert? Dann sollte es hier erkannt werden.", null, null));
         }
+        return z;
     }
 
     private void zeile(int status, String titel, String text, String knopfText, Runnable aktion) {

@@ -3,6 +3,11 @@
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
 ## 05.12.2026
+- **Nova Leistung: Messen im Hintergrund, App bleibt ansprechbar** – im 10-min-Test meldete Android einmal „Nova
+  Leistung reagiert nicht“ (ANR) und beendete die App samt Hitze-Anzeige. Temperatur, Akku, Speicher und die letzte
+  Runde wurden alle 2 Sekunden im Haupt-Faden abgefragt; unter Volllast können solche Abfragen dauern, und in der Zeit
+  reagiert die App nicht auf Berührungen. Jetzt fragt ein eigener Hintergrund-Faden ab, und App und Pille zeichnen nur
+  neu, wenn sich wirklich etwas geändert hat. Der Test schreibt bei einem ANR jetzt auch den Grund aus dem Protokoll mit.
 - **Test-Spiel: nur das vordere Fenster schreibt seine Zahlen** – im Nova-Leistung-Test war die FPS-Messung manchmal
   „nicht messbar“: Nach dem Start über Nova Leistung liefen zwei Fenster der Fortnite-Attrappe, und das alte im
   Hintergrund schrieb seine eingefrorenen Zahlen dazwischen. Die Attrappe startet jetzt wie ein echtes Spiel nur einmal

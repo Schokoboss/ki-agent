@@ -132,9 +132,15 @@ def pss_kb(paket):
 def abstuerze(pakete):
     t = adb("logcat", "-d", "-b", "crash", check=False) + adb("logcat", "-d", "-s", "ActivityManager:E", check=False)
     zeilen = []
+    anr = False
     for z in t.splitlines():
         if any(p in z for p in pakete) and ("FATAL" in z or "ANR in" in z or "Process:" in z or "crash" in z.lower()):
             zeilen.append(z.strip())
+            anr = "ANR in" in z
+        elif anr and "Reason:" in z:
+            # Grund des ANR (z. B. „Input dispatching timed out … Waited 5001ms for MotionEvent“) – zur Fehlersuche.
+            zeilen[-1] += " – " + z.split("Reason:", 1)[1].strip()
+            anr = False
     return zeilen
 
 

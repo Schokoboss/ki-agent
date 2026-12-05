@@ -47,20 +47,29 @@ public class HitzeDienst extends Service {
     static volatile boolean laeuft;
 
     private final Handler h = new Handler(Looper.getMainLooper());
+    /** Gemessen wird im Hintergrund (siehe {@link Werker}), die Pille wird im Haupt-Faden gezeichnet. */
+    private final Handler hinten = Werker.handler();
     private WindowManager wm;
     private TextView pille;
     private WindowManager.LayoutParams lp;
     private boolean pilleDa;
     private Runde runde;
-    private Messung letzte;
+    private volatile Messung letzte;
+    private volatile boolean aktiv;
+    private volatile long detailBis, warnungBis;
+    // Nur im Hintergrund benutzt:
     private float letzteLast = Float.NaN;
     private int letzteStufe = -1;
-    private long detailBis, warnungBis, letzteWarnung;
+    private long letzteWarnung;
+    // Nur im Haupt-Faden benutzt: was die Pille gerade zeigt
+    private String pillenText;
+    private int pillenStufe = -1;
 
     private final Runnable takt = new Runnable() {
         @Override public void run() {
+            if (!aktiv) return;
             messen();
-            h.postDelayed(this, 2000);
+            hinten.postDelayed(this, 2000);
         }
     };
 
@@ -76,35 +85,40 @@ public class HitzeDienst extends Service {
         Notification n = notiz("Misst die Temperatur …");
         if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIZ_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(NOTIZ_ID, n);
-        if (!laeuft) {
+        if (!aktiv) {
+            aktiv = true;
             laeuft = true;
             String spiel = intent != null ? intent.getStringExtra(EXTRA_SPIEL) : null;
-            runde = new Runde(this);
-            runde.beginne(spiel != null ? spiel : "Spiel");
+            Runde r = runde = new Runde(this);
+            // Alles mit der Runde passiert nacheinander im Hintergrund: beginnen, messen, beenden.
+            hinten.post(() -> r.beginne(spiel != null ? spiel : "Spiel"));
             zeigePille();
-            h.post(takt);
+            hinten.post(takt);
         }
         return START_NOT_STICKY;
     }
 
     @Override
     public void onDestroy() {
+        aktiv = false;
         laeuft = false;
+        hinten.removeCallbacks(takt);
         h.removeCallbacksAndMessages(null);
         if (pilleDa) {
             try { wm.removeView(pille); } catch (RuntimeException ignored) { }
             pilleDa = false;
         }
-        if (runde != null) runde.beende();
+        Runde r = runde;
+        if (r != null) hinten.post(r::beende);   // erst nach einer gerade laufenden Messung
         super.onDestroy();
     }
 
     // ------------------------------------------------------------------ Messen
 
+    /** Läuft im Hintergrund. */
     private void messen() {
         Messung m = Messung.jetzt(this, true);
         if (Float.isNaN(m.last)) m.last = letzteLast; else letzteLast = m.last;
-        letzte = m;
         runde.messe(m);
         int st = m.stufe();
         long jetzt = SystemClock.uptimeMillis();
@@ -119,7 +133,8 @@ public class HitzeDienst extends Service {
                     + (st >= 2 ? " – FPS sinken" : "")));
         }
         letzteStufe = st;
-        zeichne();
+        letzte = m;
+        h.post(this::zeichne);
     }
 
     private static String gradText(Messung m) {
@@ -180,9 +195,16 @@ public class HitzeDienst extends Service {
         } else {
             text = "🌡 " + grad + " " + Messung.name(st);
         }
-        pille.setText(text);
-        pille.setTextColor(Messung.textFarbe(st));
-        pille.setBackground(rund(Messung.farbe(st)));
+        // Nur ändern, was sich geändert hat – jedes Neuzeichnen über dem Spiel kostet Zeit.
+        if (!text.equals(pillenText)) {
+            pillenText = text;
+            pille.setText(text);
+        }
+        if (st != pillenStufe) {
+            pillenStufe = st;
+            pille.setTextColor(Messung.textFarbe(st));
+            pille.setBackground(rund(Messung.farbe(st)));
+        }
     }
 
     /** Ziehen = verschieben, Tippen = Details, lange drücken = Anzeige beenden. */
