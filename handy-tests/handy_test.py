@@ -81,6 +81,8 @@ def wach_halten():
     # Abstürze und ANRs unserer Apps stehen weiter im Protokoll (Prüfung „Kein Absturz / ANR“).
     sh("settings put global hide_error_dialogs 1")
     sh("settings put secure anr_show_background 0")
+    # Spiele laufen randlos (Leisten ausgeblendet); der einmalige Hinweis dazu soll keine Berührung abfangen.
+    sh("settings put secure immersive_mode_confirmations confirmed")
     # Hinweis: Im Emulator-Image erscheint das Launcher-Fenster trotzdem manchmal – darum schließt der Test es
     # vor wichtigen Schritten mit „Warten“ (schliesse_systemdialog).
 
@@ -605,6 +607,18 @@ def lauf_protokoll(b):
         print("----- Protokoll Nova Lauf (Anfang und Ende) -----")
         print("\n".join(zeilen[:40] + (["…"] if len(zeilen) > 100 else []) + zeilen[max(40, len(zeilen) - 60):]))
         print("----- Ende Protokoll -----", flush=True)
+        system_ereignisse()
+
+
+def system_ereignisse():
+    """Was Android mit Apps gemacht hat (ANR, beendet, neu gestartet, nach vorne geholt) – die letzten 40 Einträge.
+    Zeigt z. B., ob der Startbildschirm im Hintergrund hing und neu gestartet wurde."""
+    t = adb("logcat", "-d", "-v", "time", "-b", "events", check=False, timeout=60)
+    tags = ("am_anr", "am_kill", "am_proc_died", "am_proc_start", "wm_set_resumed_activity", "am_crash")
+    zeilen = [z for z in t.splitlines() if any(f"/{g}(" in z for g in tags)]
+    print("----- Android-Ereignisse (ANR, beendet, gestartet, vorne) -----")
+    print("\n".join(zeilen[-40:]) or "(keine)")
+    print("----- Ende Ereignisse -----", flush=True)
 
 
 def lauf_knopf(farbe, versuche=10):
