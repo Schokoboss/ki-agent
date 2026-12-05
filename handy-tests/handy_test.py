@@ -944,6 +944,11 @@ def test_leistung():
     b.notiz(f"Spiel ohne Hitze-Anzeige (Grafik Hoch): {fps_text(ohne)}")
 
     # ---------------------------------------------------------------- Check-Liste
+    # Wie beim echten Spielen: Fortnite ist noch zu, wenn man es aus Nova Leistung startet (die Attrappe merkt sich
+    # „Hoch“). Lief es pausiert im Hintergrund weiter, zeichnete es beim Zurückholen sofort mit voller Last – im
+    # Emulator (Grafik per Software, ~1 FPS) kam Nova Leistung dann nicht mehr zum Zeichnen, Android meldete
+    # „reagiert nicht“ (FocusEvent) und beendete die App. Auf einem Handy mit Grafikchip passiert das so nicht.
+    sh(f"am force-stop {FORTNITE}")
     sh(f"am start -W -n {LEISTUNG}/.MainActivity", timeout=60)
     warte(4)
     schliesse_systemdialog(b, LEISTUNG)

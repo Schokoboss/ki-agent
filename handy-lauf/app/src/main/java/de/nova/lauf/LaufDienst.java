@@ -2,6 +2,7 @@ package de.nova.lauf;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -61,6 +62,7 @@ public class LaufDienst extends AccessibilityService {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Map<String, Boolean> istAppCache = new HashMap<>();
+    private final Map<String, Boolean> istActivityCache = new HashMap<>();
     private final Set<String> tastaturen = new HashSet<>();
     private Einstellungen e;
     private WindowManager wm;
@@ -152,8 +154,16 @@ public class LaufDienst extends AccessibilityService {
             return;
         }
         if (!istApp(pkg)) return;                            // Tastatur, Statusleiste, System-Dialoge
+        CharSequence klasse = ev.getClassName();
+        if (!istActivity(pkg, klasse)) {
+            // Nur ein Fenster der anderen App, kein Wechsel – z. B. die Taskleiste des Startbildschirms, die nach
+            // einem Neustart des Launchers neu aufgeht, während das Spiel vorne bleibt.
+            if (laeuft) Log.i(TAG, "Fenster von " + pkg + " (" + klasse + ") – kein App-Wechsel, läuft weiter");
+            return;
+        }
         vorne = pkg;
-        if (laeuft && !pkg.equals(startPaket)) stoppe("App gewechselt zu " + pkg);     // App gewechselt → sicherheitshalber aufhören
+        // App gewechselt → sicherheitshalber aufhören
+        if (laeuft && !pkg.equals(startPaket)) stoppe("App gewechselt zu " + pkg + " (" + klasse + ")");
         if (e.nurInRoblox()) {
             versteckeZiel();
             versteckePanel();
@@ -531,6 +541,29 @@ public class LaufDienst extends AccessibilityService {
         if (b == null) {
             b = getPackageManager().getLaunchIntentForPackage(pkg) != null;
             istAppCache.put(pkg, b);
+        }
+        return b;
+    }
+
+    /**
+     * Kommt das Ereignis von einer Activity (ein echter App-Wechsel)? Activities melden sich mit ihrem Klassennamen;
+     * Taskleiste, Pop-ups und andere Fenster mit dem Namen einer View oder eines Dialogs. Im Zweifel (kein Name,
+     * unerwarteter Fehler) zählt es als Wechsel – lieber einmal zu viel aufhören als in einer anderen App weiterdrücken.
+     */
+    private boolean istActivity(String pkg, CharSequence klasse) {
+        if (klasse == null || klasse.length() == 0) return true;
+        String k = pkg + "/" + klasse;
+        Boolean b = istActivityCache.get(k);
+        if (b == null) {
+            try {
+                getPackageManager().getActivityInfo(new ComponentName(pkg, klasse.toString()), 0);
+                b = true;
+            } catch (PackageManager.NameNotFoundException ex) {
+                b = false;
+            } catch (RuntimeException ex) {
+                b = true;
+            }
+            istActivityCache.put(k, b);
         }
         return b;
     }

@@ -3,6 +3,14 @@
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
 ## 05.12.2026
+- **Nova Lauf: nur bei echtem App-Wechsel aufhören** – im 10-min-Test hörte Nova Lauf nach 4 Minuten von selbst auf,
+  obwohl das Spiel vorne blieb: Der Startbildschirm war im Hintergrund neu gestartet, und seine Taskleiste meldete sich
+  als neues Fenster. Nova Lauf hielt das für einen Wechsel zum Startbildschirm. Jetzt zählt nur noch eine echte App-Seite
+  (Activity) als Wechsel; Taskleiste, Pop-ups und ähnliche Fenster nicht. Im Zweifel hört Nova Lauf weiter lieber auf.
+- **Leistungs-Test: Spiel wird wie im echten Leben frisch gestartet** – Grund des letzten ANR laut Protokoll: Beim Wechsel
+  ins pausierte Spiel zeichnete die Attrappe sofort mit voller Last weiter, und Nova Leistung kam im Emulator (Grafik per
+  Software, ~1 FPS) 5 Sekunden lang nicht zum Zeichnen. Der Test schließt das Spiel jetzt vorher, wie wenn man Fortnite
+  aus Nova Leistung heraus startet.
 - **Nova Leistung: Messen im Hintergrund, App bleibt ansprechbar** – im 10-min-Test meldete Android einmal „Nova
   Leistung reagiert nicht“ (ANR) und beendete die App samt Hitze-Anzeige. Temperatur, Akku, Speicher und die letzte
   Runde wurden alle 2 Sekunden im Haupt-Faden abgefragt; unter Volllast können solche Abfragen dauern, und in der Zeit
