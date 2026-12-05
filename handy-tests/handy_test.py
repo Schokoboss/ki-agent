@@ -80,7 +80,16 @@ def wach_halten():
     # Auf einem echten Handy kommt das so kaum vor; im Test sollen solche Fenster gar nicht erst erscheinen.
     # Abstürze und ANRs unserer Apps stehen weiter im Protokoll (Prüfung „Kein Absturz / ANR“).
     sh("settings put global hide_error_dialogs 1")
-    sh("settings put global anr_show_background 0")
+    sh("settings put secure anr_show_background 0")
+    # Android liest die Einstellung bei der nächsten Konfigurations-Änderung – die hier gleich auslösen.
+    sh("settings put system font_scale 1.05")
+    warte(2)
+    sh("settings put system font_scale 1.0")
+    warte(2)
+    t = sh("dumpsys activity activities") + sh("dumpsys activity settings")
+    m = re.search(r"mShowDialogs=\w+", t)
+    print(f"Fehler-Fenster: hide_error_dialogs={sh('settings get global hide_error_dialogs').strip()}"
+          f"{', ' + m.group(0) if m else ''}", flush=True)
 
 
 def systemdialog():
@@ -89,20 +98,32 @@ def systemdialog():
     return m.group(1) if m else ""
 
 
-def schliesse_systemdialog(b):
-    """Liegt so ein Fenster über dem Spiel: notieren und mit „Warten“ schließen (die App läuft dann weiter)."""
+def schliesse_systemdialog(b, paket=None):
+    """Liegt so ein Fenster über dem Spiel: notieren und mit „Warten“ schließen (die App läuft dann weiter).
+    Danach muss `paket` (das Spiel) wieder vorne sein – sonst wird es wieder nach vorne geholt."""
     for _ in range(3):
         name = systemdialog()
         if not name:
-            return
-        b.notiz(f"Android-Fenster über dem Spiel: „{name}“ – mit „Warten“ geschlossen")
-        knopf = next((n for n in ui_knoten() if n.get("resource-id") in ("android:id/aerr_wait", "android:id/aerr_close")), None)
-        if knopf is not None:
-            x, y = mitte(knopf.get("bounds"))
+            break
+        knoten = list(ui_knoten())
+        warten = next((n for n in knoten if n.get("resource-id") == "android:id/aerr_wait"), None)
+        if warten is None:
+            warten = next((n for n in knoten if re.fullmatch(r"Wait|Warten", n.get("text", ""))), None)
+        if warten is not None:
+            x, y = mitte(warten.get("bounds"))
             tippe(x, y)
+            b.notiz(f"Android-Fenster über dem Spiel: „{name}“ – mit „Warten“ geschlossen")
         else:
+            b.notiz(f"Android-Fenster über dem Spiel: „{name}“ – kein „Warten“ gefunden, darum Zurück-Taste")
             sh("input keyevent KEYCODE_BACK")
         warte(3)
+    if paket and vorne() != paket:
+        b.notiz(f"Danach war {vorne() or '?'} vorne – {paket} wieder nach vorne geholt")
+        if paket == LEISTUNG:
+            sh(f"am start -W -n {LEISTUNG}/.MainActivity", timeout=60)
+            warte(4)
+        else:
+            starte_attrappe(paket)
 
 
 def pid(paket):
@@ -750,7 +771,9 @@ def test_lauf():
         b.notiz(f"Nova Lauf im Leerlauf (Knopf sichtbar, nichts gedrückt): {(c1 - c0) / (time.time() - t_c0):.1f} % CPU")
 
     # ---------------------------------------------------------------- Start
-    schliesse_systemdialog(b)
+    if systemdialog():
+        schliesse_systemdialog(b, ROBLOX)
+        knopf = lauf_knopf(GRUEN) or knopf
     tippe(knopf[0], knopf[1])
     warte(4)
     s = spiel_stats() or {}
@@ -785,6 +808,9 @@ def test_lauf():
                           f"{f['fps']:.1f}" if f else "–", f"{f['ruckler']:.1f} %" if f else "–", f"{m / 1024:.1f}"])
         print(f"[{(time.time() - t0) / 60:5.1f} min] {json.dumps({k: v for k, v in s.items() if k != 'verlauf'})} pss={m}",
               flush=True)
+        dialog = systemdialog()
+        if dialog:   # nur notieren – ein Tipp zum Schließen würde Nova Laufs gehaltenen Finger stören
+            b.notiz(f"Minute {(time.time() - t0) / 60:.1f}: Android-Fenster „{dialog}“ liegt über dem Spiel")
 
     s = spiel_stats() or {}
     cpu = cpu_aufteilung(c_start, cpu_threads(p_start), time.time() - t0)
@@ -827,7 +853,9 @@ def test_lauf():
 
     # ---------------------------------------------------------------- App-Wechsel
     if knopf:
-        schliesse_systemdialog(b)
+        if systemdialog():
+            schliesse_systemdialog(b, ROBLOX)
+            knopf = lauf_knopf(GRUEN) or knopf
         tippe(knopf[0], knopf[1])
         s1 = warte_bis_unten(15)
         if not b.pruefe(s1.get("unten") is True, "Zweiter Start klappt", f"DOWN {s1.get('downs')}"):
@@ -919,7 +947,7 @@ def test_leistung():
     # ---------------------------------------------------------------- Check-Liste
     sh(f"am start -W -n {LEISTUNG}/.MainActivity", timeout=60)
     warte(4)
-    schliesse_systemdialog(b)
+    schliesse_systemdialog(b, LEISTUNG)
     bild_speichern("leistung-1-app")
     texte = alle_texte(6)
     if not texte:
