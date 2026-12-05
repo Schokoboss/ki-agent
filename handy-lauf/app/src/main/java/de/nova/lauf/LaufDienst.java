@@ -97,6 +97,7 @@ public class LaufDienst extends AccessibilityService {
         if (panel != null) panel.invalidate();
     };
 
+    private boolean stoppBeruehrung; // die aktuelle Berührung des Knopfs hat gestoppt (kein Klick danach)
     private int geste;               // zählt jede gesendete Geste – späte Rückmeldungen alter Gesten werden ignoriert
     private int stuecke, verloren;   // für das Protokoll
     /** Unter Volllast ging im Test manchmal eine Geste verloren (weder fertig noch abgebrochen gemeldet). Dann
@@ -327,9 +328,22 @@ public class LaufDienst extends AccessibilityService {
 
         knopfW = knopf("", 0xFF2E7D32);
         knopfW.setMinWidth(dp(96));
-        knopfW.setOnClickListener(v -> {
+        knopfW.setOnClickListener(v -> {      // Klick (auch per TalkBack)
             Log.i(TAG, "Knopf getippt (läuft: " + laeuft + ")");
             if (laeuft) stoppe("Knopf"); else starte();
+        });
+        // Stopp schon beim Berühren, nicht erst beim Loslassen: Während Nova Lauf den Joystick hält, kann Android
+        // die Berührung auf dem Knopf mit dem gehaltenen Finger vermischen – dann käme nie ein Klick an (im Test
+        // gesehen: Tippen auf Stopp, Nova Lauf lief weiter). Der Rest dieser Berührung wird geschluckt.
+        knopfW.setOnTouchListener((v, ev) -> {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                stoppBeruehrung = laeuft;
+                if (stoppBeruehrung) {
+                    Log.i(TAG, "Knopf berührt (läuft: true)");
+                    stoppe("Knopf");
+                }
+            }
+            return stoppBeruehrung;
         });
 
         knopfZiel = knopf("◎", 0xFF455A64);

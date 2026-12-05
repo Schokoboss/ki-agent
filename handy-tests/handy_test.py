@@ -298,12 +298,18 @@ ROT = mische(0xC62828)
 
 
 def stats(paket):
-    """files/stats.json der Spiel-Attrappe (Berührungen und Bilder)."""
-    t = lies_datei(paket, "files/stats.json").strip()
-    try:
-        return json.loads(t)
-    except ValueError:
-        return None
+    """files/stats.json der Spiel-Attrappe (Berührungen und Bilder). Unter Volllast schlägt das Lesen manchmal fehl
+    (run-as antwortet nicht rechtzeitig) – dann bis zu dreimal neu versuchen."""
+    for versuch in range(3):
+        t = lies_datei(paket, "files/stats.json").strip()
+        try:
+            d = json.loads(t)
+            if isinstance(d, dict) and "bilder" in d:
+                return d
+        except ValueError:
+            pass
+        warte(1.5)
+    return None
 
 
 def spiel_stats():
