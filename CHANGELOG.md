@@ -7,9 +7,12 @@ Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
   danach Verlauf als Diagramm, FPS am Anfang/Ende, 1 % Low, Stabilität, „Ab Minute X sinken die FPS um Y %“ und
   Akku-Verbrauch. Bildschirm bleibt an (auch beim FPS-Test). Im Web-Test geprüft: Durchlauf, vorzeitiges Beenden,
   Erkennen des Bremsens und kein Fehlalarm bei gleichbleibenden FPS.
-- **Lauf-Test: Diagnose, wenn im Spiel keine Berührung ankommt** – in 2 von 6 Läufen meldete Nova Lauf fertige Gesten,
-  das Spiel bekam aber nichts. Der Test schreibt dann Fenster, Drehung, Eingabe-Warteschlange und ein kleines Bild ins
-  Protokoll und prüft, ob ein direkter Tipp per adb ankommt.
+- **Lauf-Test: Ursache für „im Spiel kommt keine Berührung an“ gefunden** – in 3 von 7 Läufen meldete Nova Lauf fertige
+  Gesten, das Spiel bekam aber nichts. Die neue Diagnose (Fenster, Eingabe-Warteschlange, kleines Bildschirmfoto) zeigte:
+  Unter Volllast reagierte im Emulator der Pixel Launcher nicht, Android legte „Pixel Launcher isn't responding“ mitten
+  über das Spiel, und alle Berührungen – auch ein direkter Tipp per adb – landeten in diesem Fenster. Kein Fehler von
+  Nova Lauf. Die Tests blenden solche System-Fenster jetzt aus (ANRs unserer Apps stehen weiter im Protokoll) und
+  schließen eines, falls es doch erscheint, vor dem Start mit „Warten“. Die Diagnose bleibt für künftige Fälle drin.
 - **Nova Lauf: Stopp schon beim Berühren** – das Protokoll im Test zeigte: Während Nova Lauf den Joystick hält,
   vermischt Android ein Tippen auf den roten Knopf manchmal mit dem gehaltenen Finger, dann kam kein Klick an und Nova
   Lauf lief weiter. Jetzt stoppt der Knopf sofort beim Berühren.

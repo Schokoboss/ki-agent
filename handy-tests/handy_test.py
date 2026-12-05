@@ -75,6 +75,34 @@ def wach_halten():
     sh("input keyevent KEYCODE_WAKEUP")
     sh("wm dismiss-keyguard")
     sh("settings put global heads_up_notifications_enabled 0")
+    # Unter Volllast (Spiel-Attrappe in Software-Grafik) reagiert im Emulator manchmal der Pixel Launcher nicht –
+    # dann legt Android ein „App reagiert nicht“-Fenster mitten über das Spiel, und jede Berührung landet dort.
+    # Auf einem echten Handy kommt das so kaum vor; im Test sollen solche Fenster gar nicht erst erscheinen.
+    # Abstürze und ANRs unserer Apps stehen weiter im Protokoll (Prüfung „Kein Absturz / ANR“).
+    sh("settings put global hide_error_dialogs 1")
+    sh("settings put global anr_show_background 0")
+
+
+def systemdialog():
+    """Name eines „App reagiert nicht“- oder Absturz-Fensters, das gerade über allem liegt – sonst ""."""
+    m = re.search(r"Window\{\w+ u\d+ (Application (?:Not Responding|Error): [\w.]+)\}", sh("dumpsys window windows"))
+    return m.group(1) if m else ""
+
+
+def schliesse_systemdialog(b):
+    """Liegt so ein Fenster über dem Spiel: notieren und mit „Warten“ schließen (die App läuft dann weiter)."""
+    for _ in range(3):
+        name = systemdialog()
+        if not name:
+            return
+        b.notiz(f"Android-Fenster über dem Spiel: „{name}“ – mit „Warten“ geschlossen")
+        knopf = next((n for n in ui_knoten() if n.get("resource-id") in ("android:id/aerr_wait", "android:id/aerr_close")), None)
+        if knopf is not None:
+            x, y = mitte(knopf.get("bounds"))
+            tippe(x, y)
+        else:
+            sh("input keyevent KEYCODE_BACK")
+        warte(3)
 
 
 def pid(paket):
@@ -712,6 +740,7 @@ def test_lauf():
         b.notiz(f"Nova Lauf im Leerlauf (Knopf sichtbar, nichts gedrückt): {(c1 - c0) / (time.time() - t_c0):.1f} % CPU")
 
     # ---------------------------------------------------------------- Start
+    schliesse_systemdialog(b)
     tippe(knopf[0], knopf[1])
     warte(4)
     s = spiel_stats() or {}
@@ -788,6 +817,7 @@ def test_lauf():
 
     # ---------------------------------------------------------------- App-Wechsel
     if knopf:
+        schliesse_systemdialog(b)
         tippe(knopf[0], knopf[1])
         s1 = warte_bis_unten(15)
         if not b.pruefe(s1.get("unten") is True, "Zweiter Start klappt", f"DOWN {s1.get('downs')}"):
@@ -878,6 +908,7 @@ def test_leistung():
     # ---------------------------------------------------------------- Check-Liste
     sh(f"am start -W -n {LEISTUNG}/.MainActivity", timeout=60)
     warte(4)
+    schliesse_systemdialog(b)
     bild_speichern("leistung-1-app")
     texte = alle_texte(6)
     if not texte:
