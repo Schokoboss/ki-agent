@@ -2,6 +2,12 @@
 
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
+## 05.12.2026
+- **Nova Leistung Web: FPS-Test mit neuer 3D-Insel und echter Spiele-Last** – die alte Szene war zu einfach (auf dem
+  Pixel 10a liefen alle Stufen mit 60 FPS). Jetzt: bunte Insel mit Meer, Strand, Berg, Dörfern, Wald, Gras und
+  100 Figuren, Vollbild quer in voller Auflösung, Episch mit 1,8 Mio. Dreiecken, 16 Lichtern, weichen Schatten, SSAO und
+  Bloom. Misst vorher die Bildschirm-Hz und bei Stufen am Limit die Reserve (2-/3-/4-/6-fache Last).
+
 ## 04.12.2026
 - **Nova Lauf: Knopf nach dem Stopp sicher wieder grün** – im 10-min-Test unter Volllast blieb der Knopf nach dem
   Stopp manchmal rot, obwohl Nova Lauf schon losgelassen hatte; der Knopf wird jetzt kurz danach noch einmal gezeichnet.

@@ -2,7 +2,7 @@
 // Misst LANGZEIT_MINUTEN lang alle ~15 s wie ein Handy (Pixel 7). Im mittleren Drittel wird die CPU
 // künstlich auf die Hälfte gebremst – so, als wäre das Handy heiß. Prüft: Erkennt die Seite das Bremsen?
 // Gibt es Fehlalarme, wenn nichts bremst? Wie stark schwanken die Messungen? Gibt es JavaScript-Fehler?
-// Danach läuft einmal der FPS-Test (3D-Szene, ca. 30 s). Ohne Grafikchip rechnet Chromium das Bild in Software –
+// Danach läuft einmal der FPS-Test (3D-Szene, ca. 40 s). Ohne Grafikchip rechnet Chromium das Bild in Software –
 // die FPS-Zahlen sind hier also winzig; geprüft wird nur, dass der Test durchläuft und ein Ergebnis zeigt.
 //
 //   node handy-tests/web-langzeit.js            (SEITE_URL, LANGZEIT_MINUTEN, ERGEBNIS optional)
@@ -50,7 +50,7 @@ async function fpsTest(seite) {
   const t = Date.now();
   await seite.click('#fps-start');                  // öffnet die Bühne sofort
   await seite.waitForFunction(() => !document.body.classList.contains('buehne-offen') && !document.getElementById('fps-start').disabled,
-    null, { timeout: 120000, polling: 500 });
+    null, { timeout: 300000, polling: 500 });
   return seite.evaluate(dauer => {
     const m = document.getElementById('fps-meldung');
     return {
@@ -66,23 +66,38 @@ const fpsZeilen = seite => seite.$$eval('#fps-tabelle tr', z => z.length);
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
 
-  // 1) Ist online dieselbe Seite wie im Repo?
-  const lokal = fs.readFileSync(path.join(__dirname, '..', 'handy-leistung', 'web', 'index.html'), 'utf8');
-  try {
-    const online = await (await fetch(SEITE, { cache: 'no-store' })).text();
-    pruefe(online === lokal, 'Online-Seite ist auf dem Stand des Repos', `${online.length} Zeichen online, ${lokal.length} im Repo`);
-  } catch (e) {
-    pruefe(false, 'Online-Seite erreichbar', String(e));
+  // 1) Ist online dieselbe Seite wie im Repo? Nach einem Push wird sie parallel veröffentlicht – bis zu 8 min warten.
+  //    Ist sie dann immer noch alt, wird die Seite aus dem Repo getestet (die Prüfung zeigt den Unterschied an).
+  const datei = path.join(__dirname, '..', 'handy-leistung', 'web', 'index.html');
+  const lokal = fs.readFileSync(datei, 'utf8');
+  let ziel = SEITE;
+  if (/^https?:/.test(SEITE)) {
+    let online = null, fehler = '';
+    for (const bis = Date.now() + 8 * 60000; ; ) {
+      try { online = await (await fetch(SEITE + (SEITE.includes('?') ? '&' : '?') + 'v=' + Date.now(), { cache: 'no-store' })).text(); fehler = ''; }
+      catch (e) { fehler = String(e); }
+      if (online === lokal || Date.now() > bis) break;
+      console.log('Online-Seite noch nicht auf dem Stand des Repos – warte auf die Veröffentlichung …');
+      await pause(20000);
+    }
+    if (fehler && online === null) pruefe(false, 'Online-Seite erreichbar', fehler);
+    else pruefe(online === lokal, 'Online-Seite ist auf dem Stand des Repos', `${online.length} Zeichen online, ${lokal.length} im Repo`);
+    if (online !== lokal) {
+      ziel = 'file://' + datei;
+      notizen.push('Getestet wurde die Seite aus dem Repo, weil die Online-Seite (noch) anders ist.');
+    }
   }
 
   // Ohne Grafikchip braucht WebGL Chromiums Software-Grafik (SwiftShader) – neuere Versionen schalten sie nur so ein.
   const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
-  const kontext = await browser.newContext({ ...devices['Pixel 7'], locale: 'de-DE' });
+  // Pixel-7-Profil, aber Pixeldichte 1: Ohne Grafikchip rechnet Chromium die 3D-Szene in Software – in voller
+  // Handy-Auflösung (2,6 Mio. Pixel) dauert ein Bild auf „Episch“ so lange, dass Chromium aufgibt.
+  const kontext = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, locale: 'de-DE' });
   const seite = await kontext.newPage();
   const jsFehler = [];
   seite.on('pageerror', e => jsFehler.push(String(e)));
   seite.on('console', m => { if (m.type() === 'error') jsFehler.push(m.text()); });
-  await seite.goto(SEITE, { waitUntil: 'networkidle' });
+  await seite.goto(ziel, { waitUntil: 'networkidle' });
   await seite.waitForSelector('#messen');
   const cdp = await kontext.newCDPSession(seite);
 
@@ -115,7 +130,7 @@ const fpsZeilen = seite => seite.$$eval('#fps-tabelle tr', z => z.length);
   if (gebremst) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await seite.screenshot({ path: path.join(OUT, 'web-ende.png'), fullPage: false });
 
-  // 3b) FPS-Test (3D-Szene wie Fortnite) einmal – ca. 30 s
+  // 3b) FPS-Test (3D-Szene wie Fortnite) einmal – ca. 40 s
   if (!(await seite.$('#fps-start'))) {
     pruefe(false, 'FPS-Test ist auf der Seite', 'kein Knopf #fps-start gefunden');
   } else {

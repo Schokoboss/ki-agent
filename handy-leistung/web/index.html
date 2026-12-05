@@ -89,7 +89,9 @@
   .buehne-info .balken > div { background: #b39ddb; }
   .buehne-unten { position: absolute; left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
     bottom: max(16px, env(safe-area-inset-bottom)); }
-  .buehne-unten button { background: rgba(20,18,28,.8); color: #fff; border: 1px solid rgba(255,255,255,.35); }
+  .buehne-unten { text-align: right; }
+  .buehne-unten button { background: rgba(20,18,28,.7); color: #fff; border: 1px solid rgba(255,255,255,.35);
+    width: auto; min-width: 10em; padding-left: 22px; padding-right: 22px; }
   body.buehne-offen { overflow: hidden; }
   .versteckt { display: none !important; }
 </style>
@@ -122,8 +124,8 @@
   <!-- FPS-Test (wie Fortnite) -->
   <section class="karte" aria-labelledby="t-fps">
     <h2 id="t-fps">FPS-Test (wie Fortnite)</h2>
-    <p class="leise">Eine 3D-Szene wie in einem Battle Royale – großes Gelände, viele Gebäude, 100 Spieler, Lichter,
-      Schatten – nacheinander auf den vier Grafik-Stufen <b>Niedrig, Mittel, Hoch, Episch</b>. Dauert ca. 30 Sekunden.
+    <p class="leise">Eine 3D-Insel wie in einem Battle Royale – Meer, Strand, Berg, Dörfer, Wald, Gras, 100 Spieler, Lichter,
+      Schatten – nacheinander auf den vier Grafik-Stufen <b>Niedrig, Mittel, Hoch, Episch</b>, im Vollbild. Dauert ca. 40 Sekunden.
       Das ist <b>nicht Fortnite selbst</b>: Der Test zeigt, wie stark der Grafikchip ist und welche Stufe er flüssig schafft.</p>
     <div id="fps-ergebnis" class="versteckt">
       <table class="tabelle">
@@ -134,10 +136,10 @@
       <p class="leise" id="fps-zeit"></p>
     </div>
     <p class="hinweis versteckt" id="fps-meldung" role="status"></p>
-    <button id="fps-start">FPS-Test starten (ca. 30 Sekunden)</button>
+    <button id="fps-start">FPS-Test starten (ca. 40 Sekunden)</button>
     <p class="leise">Tipp: Einmal kalt testen und gleich nach einer Runde Fortnite nochmal. Weniger FPS danach heißt:
       Das Handy bremst wegen Hitze. Ruckler = Bilder, die länger als 25 ms brauchen. Chrome zeigt höchstens so viele FPS,
-      wie der Bildschirm Hz hat.</p>
+      wie der Bildschirm Hz hat – schafft eine Stufe das, misst der Test zusätzlich, wie viel Reserve noch da ist.</p>
   </section>
 
   <!-- Bühne für den FPS-Test -->
@@ -410,95 +412,372 @@
   $('check-leer').addEventListener('click', () => { schreib('checks', []); zeigeCheckliste(); });
 
   // ---------------------------------------------------------------- FPS-Test (wie Fortnite)
-  // 3D-Szene mit ähnlicher Arbeit wie ein Battle Royale: großes Gelände, viele Gebäude (je ein Draw-Call), 100 Spieler,
-  // Lichter pro Bildpunkt, Schattenkarte, Bloom/Vignette in einstellbarer 3D-Auflösung – auf vier Stufen wie in Fortnite.
+  // Eine bunte Insel wie in einem Battle Royale – eigene Szene, kein Nachbau eines Spiels: Meer bis zum Horizont, Strand,
+  // Wiesen, ein Berg, Dörfer mit Häusern und Türmen, Wald, 100 laufende Figuren; hinter einer davon fliegt die Kamera.
+  // Die Last ist wie in einem Spiel: jedes Objekt ein eigener Draw-Call, Punktlichter pro Bildpunkt, Schattenkarte,
+  // Nachbearbeitung, alles in einstellbarer 3D-Auflösung – auf vier Stufen wie in Fortnite:
+  //   gelaende = Gitterpunkte je Seite · objekte = Häuser, Türme, Büsche, Felsen, Blumen, Laternen (je ein Draw-Call)
+  //   baeume = Bäume (instanziert) · lod = Detail der Modelle · gras = Grasbüschel (durchsichtige Karten, viel Überzeichnen)
+  //   laub = Laubkarten je Laubbaum · lichter = Punktlichter pro Bildpunkt · schatten = Schattenkarte in Pixeln (0 = aus)
+  //   taps = Weichzeichnung der Schatten (PCF) · nach = 0 nichts, 1 Bloom, 2 Bloom + FXAA + Farbkorrektur, 3 wie 2 mit
+  //   3-fachem Bloom · ao = Proben der Umgebungsverdeckung (SSAO) · detail = Wolken, Wasser, Boden (1–4) · aufl = 3D-Auflösung in %
   const FPS_STUFEN = [
-    { id: 'niedrig', name: 'Niedrig', gelaende: 64, objekte: 150, lichter: 1, schatten: 0, nach: 0, aufl: 75 },
-    { id: 'mittel', name: 'Mittel', gelaende: 128, objekte: 400, lichter: 2, schatten: 0, nach: 1, aufl: 85 },
-    { id: 'hoch', name: 'Hoch', gelaende: 200, objekte: 900, lichter: 4, schatten: 512, nach: 1, aufl: 100 },
-    { id: 'episch', name: 'Episch', gelaende: 250, objekte: 1600, lichter: 8, schatten: 1024, nach: 2, aufl: 100 },
+    { id: 'niedrig', name: 'Niedrig', gelaende: 64, objekte: 150, baeume: 60, lod: 0, gras: 3000, laub: 0, lichter: 1, schatten: 0, taps: 0, nach: 0, ao: 0, detail: 1, aufl: 50 },
+    { id: 'mittel', name: 'Mittel', gelaende: 128, objekte: 400, baeume: 300, lod: 1, gras: 20000, laub: 4, lichter: 4, schatten: 1024, taps: 4, nach: 1, ao: 0, detail: 2, aufl: 75 },
+    { id: 'hoch', name: 'Hoch', gelaende: 200, objekte: 900, baeume: 800, lod: 2, gras: 60000, laub: 8, lichter: 8, schatten: 2048, taps: 9, nach: 2, ao: 0, detail: 3, aufl: 100 },
+    { id: 'episch', name: 'Episch', gelaende: 250, objekte: 1600, baeume: 1500, lod: 3, gras: 120000, laub: 16, lichter: 16, schatten: 2048, taps: 16, nach: 3, ao: 16, detail: 4, aufl: 100 },
   ];
   const AUFWAERMEN = 1500, MESSDAUER = 5500;     // ms je Stufe
-  const WELT = 120, SPIELER = 100;
-  const HIMMEL = [0.62, 0.76, 0.92];
-  const SONNE = [0.4, 0.8, 0.3];
-  const hoeheBei = (x, z) => 6 * Math.sin(x * 0.05) * Math.cos(z * 0.04) + 3 * Math.sin(x * 0.13 + z * 0.07);
+  const WELT = 140, INSEL = 100, SPIELER = 100, LAMPEN = 18, NAH = 0.4, FERN = 2000;
   const zufall = s => () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const klemme = (x, a, b) => Math.min(b, Math.max(a, x));
 
+  // Laufweg der Figur vor der Kamera: eine Runde um die Inselmitte. Rechts und links davon bleibt alles frei.
+  const PFAD_A = 56, PFAD_B = 47, START = -Math.PI / 2, TEMPO = 6.5, PFAD_MITTE = 50;
+  const pfadR = w => PFAD_A * PFAD_B / Math.hypot(PFAD_B * Math.cos(w), PFAD_A * Math.sin(w)) + 3 * Math.sin(3 * w + 1);
+  const pfad = w => { const r = pfadR(w); return [r * Math.cos(w), r * Math.sin(w)]; };
+  const pfadAbstand = (x, z) => Math.abs(Math.hypot(x, z) - pfadR(Math.atan2(z, x)));
+  // Der Berg steht so, dass man ihn gleich zu Beginn vor sich hat.
+  const BERG = (() => {
+    const [x, z] = pfad(START + 0.5), [x2, z2] = pfad(START + 0.51), l = Math.hypot(x2 - x, z2 - z);
+    return [x + (x2 - x) / l * 68, z + (z2 - z) / l * 68];
+  })();
+  const BERG_H = 26, BERG_S = 13;
+  // Sonne schräg hinter der Kamera: Häuser und Figuren sind bunt beleuchtet, die Schatten fallen nach vorn.
+  const SONNE = (() => { const e = 38 * Math.PI / 180; return [-0.5 * Math.cos(e), Math.sin(e), -0.866 * Math.cos(e)]; })();
+  const LICHT_S = (() => { const l = Math.hypot(SONNE[2], SONNE[0]); return [SONNE[2] / l, 0, -SONNE[0] / l]; })();   // (-SONNE) × oben
+  const LICHT_U = [   // LICHT_S × (-SONNE)
+    -(LICHT_S[1] * SONNE[2] - LICHT_S[2] * SONNE[1]), -(LICHT_S[2] * SONNE[0] - LICHT_S[0] * SONNE[2]), -(LICHT_S[0] * SONNE[1] - LICHT_S[1] * SONNE[0])];
+
+  /** Höhe der Insel (dieselbe Formel steht unten im Shader, fürs Wasser). Meeresspiegel = 0. */
+  function hoeheBei(x, z) {
+    const w = Math.atan2(z, x + 0.0001);
+    const t = Math.hypot(x, z) / (INSEL * (1 + 0.12 * Math.sin(3 * w + 0.6) + 0.07 * Math.sin(5 * w + 2.1) + 0.03 * Math.sin(9 * w + 4)));
+    let h = (1 - t * t) * 6.5;
+    h += (2.2 * Math.sin(0.07 * x + 0.3) * Math.cos(0.06 * z - 0.2) + 1.3 * Math.sin(0.11 * x + 0.09 * z + 1)) * klemme((0.92 - t) * 5, 0, 1);
+    const bx = x - BERG[0], bz = z - BERG[1];
+    h += BERG_H * Math.exp(-(bx * bx + bz * bz) / (2 * BERG_S * BERG_S)) * (0.85 + 0.15 * Math.sin(5 * Math.atan2(bz, bx + 0.0001)));
+    return Math.max(h, -14);
+  }
+
+  const zahl = v => (+v).toFixed(4);
   const KOPF = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
-  const SZENE_VS = `uniform mat4 uMvp; uniform mat4 uModel; uniform mat4 uLichtMvp;
-attribute vec3 aPos; attribute vec3 aNormal;
-varying vec3 vWelt; varying vec3 vNormal; varying vec4 vLicht;
-void main() {
-  vec4 w = uModel * vec4(aPos, 1.0);
-  vWelt = w.xyz;
-  vNormal = (uModel * vec4(aNormal, 0.0)).xyz;
-  vLicht = uLichtMvp * w;
-  gl_Position = uMvp * vec4(aPos, 1.0);
-}`;
-  const SZENE_FS = KOPF + `uniform vec3 uFarbe; uniform vec3 uKamera; uniform int uLichter;
-uniform vec3 uLichtPos[8]; uniform vec3 uLichtFarbe[8]; uniform vec3 uSonne; uniform vec3 uHimmel;
-uniform sampler2D uSchatten; uniform float uSchattenAn; uniform float uSchattenTaps;
-varying vec3 vWelt; varying vec3 vNormal; varying vec4 vLicht;
-float tiefe(vec2 uv) {
-  return dot(texture2D(uSchatten, uv), vec4(1.0, 1.0/255.0, 1.0/65025.0, 1.0/16581375.0));
+  // Was mehrere Shader brauchen: Rauschen, Inselhöhe, Weg, Himmelsfarbe, Nebel, Tonemapping (ACES) mit etwas mehr Sättigung.
+  const GLSL = `
+const vec3 SONNE = vec3(${zahl(SONNE[0])}, ${zahl(SONNE[1])}, ${zahl(SONNE[2])});
+const vec3 SONNE_FARBE = vec3(1.0, 0.9, 0.74);
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float rausch(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-float schatten() {
+float fbm(vec2 p, float okt) {
+  float s = 0.0, a = 0.5, n = 0.0;
+  for (int i = 0; i < 5; i++) {
+    if (float(i) >= okt) break;
+    s += a * rausch(p); n += a; p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5;
+  }
+  return s / max(n, 0.001);
+}
+float hoehe(vec2 p) {
+  float w = atan(p.y, p.x + 0.0001);
+  float t = length(p) / (${zahl(INSEL)} * (1.0 + 0.12 * sin(3.0 * w + 0.6) + 0.07 * sin(5.0 * w + 2.1) + 0.03 * sin(9.0 * w + 4.0)));
+  float h = (1.0 - t * t) * 6.5;
+  h += (2.2 * sin(0.07 * p.x + 0.3) * cos(0.06 * p.y - 0.2) + 1.3 * sin(0.11 * p.x + 0.09 * p.y + 1.0)) * clamp((0.92 - t) * 5.0, 0.0, 1.0);
+  vec2 b = p - vec2(${zahl(BERG[0])}, ${zahl(BERG[1])});
+  h += ${zahl(BERG_H)} * exp(-dot(b, b) / ${zahl(2 * BERG_S * BERG_S)}) * (0.85 + 0.15 * sin(5.0 * atan(b.y, b.x + 0.0001)));
+  return max(h, -14.0);
+}
+float pfadAbstand(vec2 p) {
+  float w = atan(p.y, p.x + 0.0001);
+  float r = ${zahl(PFAD_A * PFAD_B)} / length(vec2(${zahl(PFAD_B)} * cos(w), ${zahl(PFAD_A)} * sin(w))) + 3.0 * sin(3.0 * w + 1.0);
+  return abs(length(p) - r);
+}
+vec3 himmel(vec3 d) {
+  float y = max(d.y, 0.0);
+  vec3 c = mix(vec3(0.80, 0.90, 0.99), vec3(0.13, 0.40, 0.95), pow(y, 0.55));
+  float s = max(dot(d, SONNE), 0.0);
+  return c + vec3(1.0, 0.72, 0.42) * (pow(s, 5.0) * 0.25 + pow(s, 48.0) * 0.5);
+}
+float nebel(float d) { return 1.0 - exp(-d * d * 0.0000075); }
+vec3 ton(vec3 c) {
+  c *= 1.15;
+  c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return clamp(mix(vec3(l), c, 1.18), 0.0, 1.0);
+}
+`;
+  // Arme und Beine der Figuren schwingen beim Laufen (uv.y = -2 … -5 markiert Bein/Arm, uv.x = Höhe des Gelenks).
+  const ANIM = `uniform vec2 uLauf;
+float winkel(vec2 uv) {
+  if (uv.y > -1.5) return 0.0;
+  float id = -uv.y - 2.0;
+  return sin(uLauf.x) * uLauf.y * (mod(id, 2.0) < 0.5 ? 1.0 : -1.0) * (id > 1.5 ? -0.8 : 1.0);
+}
+vec3 dreheX(vec3 p, float a, float py) {
+  float c = cos(a), s = sin(a), y = p.y - py;
+  return vec3(p.x, py + y * c - p.z * s, y * s + p.z * c);
+}`;
+  // Lage eines Modells: einzeln (uModel) oder instanziert (aInst = Ort + Drehung, aInst2 = Größe + Farbe); Gras wiegt im Wind.
+  const LAGE = `uniform mat4 uModel; uniform float uInstanz; uniform float uWind; attribute vec4 aInst; attribute vec4 aInst2;
+vec4 lage(vec3 p) {
+  if (uInstanz < 0.5) return uModel * vec4(p, 1.0);
+  float c = cos(aInst.w), s = sin(aInst.w);
+  p *= aInst2.x;
+  return vec4(aInst.x + c * p.x + s * p.z, aInst.y + p.y, aInst.z - s * p.x + c * p.z, 1.0);
+}
+vec3 richtung(vec3 n) {
+  if (uInstanz < 0.5) return normalize((uModel * vec4(n, 0.0)).xyz);
+  float c = cos(aInst.w), s = sin(aInst.w);
+  return vec3(c * n.x + s * n.z, n.y, -s * n.x + c * n.z);
+}
+vec3 wind(vec3 p, vec2 uv) {
+  return p + vec3(uWind * max(uv.y, 0.0) * sin(uLauf.x * 1.7 + aInst.x * 0.31 + aInst.z * 0.23), 0.0, 0.0) * 0.16;
+}`;
+  const SZENE_VS = `uniform mat4 uVp; uniform mat4 uLichtVp; uniform vec3 uFarbe; uniform vec3 uFarbe2; uniform float uVersatz;
+attribute vec3 aPos; attribute vec3 aNormal; attribute vec4 aFarbe; attribute vec2 aUv;
+varying vec3 vWelt; varying vec3 vNormal; varying vec4 vLicht; varying vec3 vFarbe; varying vec2 vUv; varying float vLeuchten;
+${ANIM}
+${LAGE}
+void main() {
+  float a = winkel(aUv);
+  vec4 w = lage(wind(dreheX(aPos, a, aUv.x), aUv));
+  vec3 n = richtung(dreheX(aNormal, a, 0.0));
+  vWelt = w.xyz;
+  vNormal = n;
+  vLicht = uLichtVp * vec4(w.xyz + n * uVersatz, 1.0);
+  float k = aFarbe.a;
+  vFarbe = k > 0.875 ? (uInstanz > 0.5 ? aInst2.yzw : uFarbe) : (k > 0.625 ? uFarbe2 : aFarbe.rgb);
+  vLeuchten = k > 0.375 && k < 0.625 ? 1.0 : 0.0;
+  vUv = aUv;
+  gl_Position = uVp * w;
+}`;
+  const SZENE_FS = KOPF + GLSL + `uniform vec3 uKamera; uniform int uLichter; uniform vec4 uLicht[16];
+uniform sampler2D uSchatten; uniform float uSchattenAn; uniform float uSchattenTaps; uniform float uSchattenTexel;
+uniform float uArt; uniform float uDetail;
+varying vec3 vWelt; varying vec3 vNormal; varying vec4 vLicht; varying vec3 vFarbe; varying vec2 vUv; varying float vLeuchten;
+float tiefe(vec2 uv) { return dot(texture2D(uSchatten, uv), vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0)); }
+float schatten(float ndl) {
   if (uSchattenAn < 0.5) return 1.0;
   vec3 p = vLicht.xyz / vLicht.w * 0.5 + 0.5;
-  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return 1.0;
-  float s = 0.0; float n = 0.0;
-  for (int i = 0; i < 4; i++) {
+  float rand = max(abs(p.x - 0.5), abs(p.y - 0.5)) * 2.0;
+  if (rand > 1.0 || p.z > 1.0) return 1.0;
+  float b = 0.0004 + 0.0012 * (1.0 - ndl), s = 0.0, n = 0.0;
+  float raster = uSchattenTaps > 9.5 ? 4.0 : (uSchattenTaps > 4.5 ? 3.0 : 2.0);   // 2×2, 3×3 oder 4×4 Proben
+  for (int i = 0; i < 16; i++) {
     if (float(i) >= uSchattenTaps) break;
-    vec2 o = (vec2(mod(float(i), 2.0), floor(float(i) / 2.0)) - 0.5) * 0.002;
-    s += (p.z - 0.004 > tiefe(p.xy + o)) ? 0.4 : 1.0;
+    vec2 o = vec2(mod(float(i), raster), floor(float(i) / raster)) - (raster - 1.0) * 0.5;
+    s += p.z - b > tiefe(p.xy + o * uSchattenTexel) ? 0.0 : 1.0;
     n += 1.0;
   }
-  return s / max(n, 1.0);
+  return mix(s / max(n, 1.0), 1.0, smoothstep(0.75, 1.0, rand));
+}
+vec3 boden(vec3 n) {
+  vec2 p = vWelt.xz;
+  float h = vWelt.y, steil = 1.0 - n.y;
+  float r1 = rausch(p * 0.09);
+  float r2 = uDetail > 1.5 ? rausch(p * 0.43) : 0.5;
+  float r = r1 * 0.65 + r2 * 0.35;
+  vec3 c = mix(vec3(0.20, 0.50, 0.14), vec3(0.46, 0.76, 0.20), r);
+  c = mix(c, vec3(0.66, 0.78, 0.24), smoothstep(0.62, 0.82, r1) * 0.5);
+  float sand = 1.0 - smoothstep(1.0, 1.8, h + (r - 0.5) * 0.8);
+  float weg = (1.0 - smoothstep(1.4, 2.3, pfadAbstand(p) + (r2 - 0.5) * 0.9)) * (1.0 - sand);
+  c = mix(c, vec3(0.80, 0.63, 0.42) * (0.9 + 0.2 * r2), weg);
+  c = mix(c, vec3(0.98, 0.88, 0.62) * (0.94 + 0.12 * r2), sand);
+  c = mix(c, vec3(0.74, 0.64, 0.46), 1.0 - smoothstep(-0.4, 0.3, h));
+  float fels = max(smoothstep(0.24, 0.38, steil + (r - 0.5) * 0.12), smoothstep(14.0, 18.0, h + r * 3.0) * 0.85);
+  c = mix(c, vec3(0.58, 0.55, 0.53) * (0.82 + 0.3 * r2), fels);
+  c = mix(c, vec3(0.97, 0.98, 1.0), smoothstep(20.0, 22.0, h + r * 2.0) * (1.0 - smoothstep(0.45, 0.6, steil)));
+  return c;
 }
 void main() {
   vec3 n = normalize(vNormal);
-  vec3 v = normalize(uKamera - vWelt);
-  float d = max(dot(n, normalize(uSonne)), 0.0) * schatten();
-  vec3 licht = vec3(0.34, 0.38, 0.45) + vec3(1.0, 0.95, 0.85) * 0.8 * d;
-  for (int i = 0; i < 8; i++) {
-    if (i >= uLichter) break;
-    vec3 l = uLichtPos[i] - vWelt; float e = length(l); l /= max(e, 0.001);
-    float diff = max(dot(n, l), 0.0);
-    float spec = pow(max(dot(n, normalize(l + v)), 0.0), 32.0);
-    licht += uLichtFarbe[i] * (diff + spec) / (1.0 + 0.02 * e * e);
+  vec3 zuK = uKamera - vWelt;
+  float dist = length(zuK);
+  vec3 v = zuK / max(dist, 0.001);
+  vec3 farbe = vFarbe;
+  float glanz = 0.12, rand = 0.3, alpha = 1.0;
+  if (uArt > 2.5) {                       // Laubkarte: Blätterbüschel, Ränder durchsichtig
+    vec2 q = vUv - 0.5;
+    alpha = smoothstep(0.5, 0.36, length(q)) * smoothstep(0.3, 0.55, rausch(vUv * 7.0 + vFarbe.rg * 40.0));
+    farbe *= 0.8 + 0.45 * rausch(vUv * 11.0);
+    n = normalize(vec3(q.x, 1.0, q.y));
+    rand = 0.15;
+  } else if (uArt > 1.5) {                // Grasbüschel: vier Halme je Karte, unten dunkel, oben hell
+    float k = floor(vUv.x * 4.0), x = fract(vUv.x * 4.0) - 0.5 + (hash(vec2(k, 3.7)) - 0.5) * 0.3;
+    float hoch = 0.6 + 0.4 * hash(vec2(k, 1.3)), breit = 0.36 * (1.0 - vUv.y / hoch);
+    alpha = step(vUv.y, hoch) * smoothstep(breit, breit * 0.55, abs(x));
+    farbe *= mix(0.55, 1.25, vUv.y);
+    n = vec3(0.0, 1.0, 0.0);
+    rand = 0.05;
+  } else if (uArt > 0.5) { farbe = boden(n); glanz = 0.0; rand = 0.1; }
+  else if (vUv.x >= 0.0 && vUv.y >= 0.0) {
+    vec2 z = fract(vUv);
+    float fen = step(0.3, z.x) * step(z.x, 0.7) * step(0.34, z.y) * step(z.y, 0.78);
+    float rah = step(0.25, z.x) * step(z.x, 0.75) * step(0.29, z.y) * step(z.y, 0.83) - fen;
+    farbe = mix(farbe, vec3(0.97, 0.96, 0.93), rah);
+    farbe = mix(farbe, mix(vec3(0.22, 0.42, 0.68), vec3(0.62, 0.82, 0.98), (z.y - 0.34) / 0.44), fen);
+    glanz += fen * 1.2;
   }
-  vec3 c = uFarbe * licht;
-  c = mix(c, uHimmel, clamp(length(uKamera - vWelt) / 180.0, 0.0, 1.0));
-  gl_FragColor = vec4(c, 1.0);
+  if (alpha < 0.02) discard;
+  vec3 c;
+  if (vLeuchten > 0.5) c = farbe * 1.8;
+  else {
+    float ndl = max(dot(n, SONNE), 0.0);
+    float sch = schatten(ndl);
+    vec3 licht = mix(vec3(0.42, 0.36, 0.28), vec3(0.46, 0.60, 0.86), n.y * 0.5 + 0.5) * 0.78
+      + SONNE_FARBE * (1.3 * ndl * sch)
+      + vec3(0.55, 0.72, 1.0) * (pow(1.0 - max(dot(n, v), 0.0), 3.0) * rand);
+    for (int i = 0; i < 16; i++) {
+      if (i >= uLichter) break;
+      vec3 l = uLicht[i].xyz - vWelt;
+      float e2 = dot(l, l);
+      l *= inversesqrt(max(e2, 0.0001));
+      float an = uLicht[i].w / (1.0 + 0.12 * e2) * (1.0 - smoothstep(150.0, 400.0, e2));
+      licht += vec3(1.0, 0.62, 0.3) * (an * (max(dot(n, l), 0.0) + 0.5 * pow(max(dot(n, normalize(l + v)), 0.0), 24.0)));
+    }
+    c = farbe * licht + SONNE_FARBE * (pow(max(dot(n, normalize(SONNE + v)), 0.0), 48.0) * glanz * sch);
+  }
+  c = mix(c, himmel(normalize(vec3(-v.x, 0.02, -v.z))), nebel(dist));
+  gl_FragColor = vec4(ton(c), alpha);
 }`;
-  const TIEFE_VS = `uniform mat4 uMvp; attribute vec3 aPos; varying float vTiefe;
-void main() { gl_Position = uMvp * vec4(aPos, 1.0); vTiefe = gl_Position.z / gl_Position.w * 0.5 + 0.5; }`;
+  const TIEFE_VS = `uniform mat4 uLichtVp; attribute vec3 aPos; attribute vec2 aUv; varying float vTiefe;
+${ANIM}
+${LAGE}
+void main() {
+  gl_Position = uLichtVp * lage(dreheX(aPos, winkel(aUv), aUv.x));
+  vTiefe = gl_Position.z / gl_Position.w * 0.5 + 0.5;
+}`;
   const TIEFE_FS = KOPF + `varying float vTiefe;
 void main() {
   vec4 e = fract(vTiefe * vec4(1.0, 255.0, 65025.0, 16581375.0));
   e -= e.yzww * vec4(1.0/255.0, 1.0/255.0, 1.0/255.0, 0.0);
   gl_FragColor = e;
 }`;
+  // Himmel als Bildschirm-Rechteck ganz hinten: Verlauf, Sonne mit Schein, Wolken aus Rauschen (mehr Lagen auf hohen Stufen).
+  const HIMMEL_VS = `attribute vec2 aPos; varying vec2 vNdc;
+void main() { vNdc = aPos; gl_Position = vec4(aPos, 0.99999, 1.0); }`;
+  const HIMMEL_FS = KOPF + GLSL + `uniform vec3 uVorne; uniform vec3 uRechts; uniform vec3 uOben; uniform vec2 uTan; uniform float uZeit; uniform float uDetail;
+varying vec2 vNdc;
+void main() {
+  vec3 d = normalize(uVorne + vNdc.x * uTan.x * uRechts + vNdc.y * uTan.y * uOben);
+  vec3 c = himmel(d);
+  c += SONNE_FARBE * smoothstep(0.9990, 0.9996, dot(d, SONNE)) * 5.0;
+  if (d.y > 0.0) {
+    vec2 uv = d.xz / (d.y + 0.2) * 1.3 + vec2(uZeit * 0.02, uZeit * 0.007);
+    float w = fbm(uv, uDetail + 1.0);
+    float dichte = smoothstep(0.5, 0.74, w) * smoothstep(0.0, 0.22, d.y);
+    float hell = 0.6;
+    if (uDetail > 2.5) hell = clamp(0.6 + (w - fbm(uv + SONNE.xz * 0.15, uDetail + 1.0)) * 4.0, 0.0, 1.0);
+    c = mix(c, mix(vec3(0.66, 0.73, 0.86), vec3(1.1, 1.06, 1.0), hell), dichte * 0.94);
+  }
+  gl_FragColor = vec4(ton(c), 1.0);
+}`;
+  // Meer: Wellen, Spiegelung des Himmels (Fresnel), Sonnenglitzern, Schaum an der Küste, flach türkis – tief dunkelblau.
+  const WASSER_VS = `uniform mat4 uVp; uniform mat4 uModel; attribute vec3 aPos; varying vec3 vWelt;
+void main() { vec4 w = uModel * vec4(aPos, 1.0); vWelt = w.xyz; gl_Position = uVp * w; }`;
+  const WASSER_FS = KOPF + GLSL + `uniform vec3 uKamera; uniform float uZeit; uniform float uDetail;
+varying vec3 vWelt;
+void main() {
+  vec2 p = vWelt.xz;
+  vec3 zuK = uKamera - vWelt;
+  float dist = length(zuK);
+  vec3 v = zuK / dist;
+  float tief = -hoehe(p);
+  vec2 g = vec2(cos(p.x * 0.31 + p.y * 0.12 + uZeit * 1.5), cos(p.y * 0.37 - p.x * 0.1 + uZeit * 1.2)) * 0.12;
+  if (uDetail > 1.5) {
+    vec2 q = p * 0.55 + uZeit * vec2(0.35, 0.22);
+    g += vec2(rausch(q + vec2(0.3, 0.0)) - rausch(q - vec2(0.3, 0.0)), rausch(q + vec2(0.0, 0.3)) - rausch(q - vec2(0.0, 0.3))) * 0.6;
+  }
+  g *= 1.0 - smoothstep(25.0, 220.0, dist);
+  vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+  float fres = 0.03 + 0.97 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+  vec3 r = reflect(-v, n);
+  r.y = abs(r.y);
+  vec3 farbe = mix(vec3(0.16, 0.82, 0.80), vec3(0.03, 0.26, 0.56), smoothstep(0.3, 7.0, tief));
+  vec3 c = farbe * (vec3(0.42, 0.54, 0.70) + SONNE_FARBE * 0.8 * max(dot(n, SONNE), 0.0));
+  c = mix(c, himmel(r), fres * 0.8);
+  c += SONNE_FARBE * pow(max(dot(r, SONNE), 0.0), 240.0) * 3.0;
+  float schaum = (1.0 - smoothstep(0.0, 0.5, tief + 0.12 * sin(uZeit * 2.2 + p.x * 0.7 + p.y * 0.5))) * step(-0.3, tief);
+  c = mix(c, vec3(1.0), schaum * 0.8);
+  float a = max(max(mix(0.42, 1.0, smoothstep(0.0, 3.5, tief)), schaum), fres);
+  c = mix(c, himmel(normalize(vec3(-v.x, 0.02, -v.z))), nebel(dist));
+  gl_FragColor = vec4(ton(c), a);
+}`;
+  // Nachbearbeitung: helle Stellen herausziehen (halbe Größe) → 2-stufig weichzeichnen → mit FXAA und Vignette aufs Bild.
   const POST_VS = `attribute vec2 aPos; varying vec2 vUv;
 void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
-  const POST_FS = KOPF + `uniform sampler2D uBild; uniform vec2 uSchritt; uniform float uTaps; uniform float uVignette;
-varying vec2 vUv;
+  const HELL_FS = KOPF + `uniform sampler2D uBild; uniform vec2 uPixel; varying vec2 vUv;
 void main() {
-  vec3 c = texture2D(uBild, vUv).rgb;
-  if (uTaps > 0.5) {
-    vec3 s = c; float n = 1.0;
-    for (int i = 1; i <= 4; i++) {
-      if (float(i) > uTaps) break;
-      vec2 o = uSchritt * float(i);
-      s += texture2D(uBild, vUv + o).rgb + texture2D(uBild, vUv - o).rgb;
-      n += 2.0;
-    }
-    c += max(s / n - 0.5, 0.0) * 0.6;
+  vec3 c = (texture2D(uBild, vUv + uPixel * vec2(-1.0, -1.0)).rgb + texture2D(uBild, vUv + uPixel * vec2(1.0, -1.0)).rgb
+    + texture2D(uBild, vUv + uPixel * vec2(-1.0, 1.0)).rgb + texture2D(uBild, vUv + uPixel * vec2(1.0, 1.0)).rgb) * 0.25;
+  float l = max(c.r, max(c.g, c.b));
+  gl_FragColor = vec4(c * smoothstep(0.7, 0.95, l), 1.0);
+}`;
+  const BLUR_FS = KOPF + `uniform sampler2D uBild; uniform vec2 uSchritt; varying vec2 vUv;
+void main() {
+  vec3 c = texture2D(uBild, vUv).rgb * 0.227027
+    + (texture2D(uBild, vUv + uSchritt * 1.384615).rgb + texture2D(uBild, vUv - uSchritt * 1.384615).rgb) * 0.316216
+    + (texture2D(uBild, vUv + uSchritt * 3.230769).rgb + texture2D(uBild, vUv - uSchritt * 3.230769).rgb) * 0.070270;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+  // Umgebungsverdeckung (SSAO) aus dem Tiefenpuffer: dunkelt Ecken, Spalten und Kontaktstellen ab (nur Episch).
+  const AO_FS = KOPF + `uniform sampler2D uTiefe; uniform vec2 uPixel; uniform float uProben; uniform vec2 uTan;
+varying vec2 vUv;
+float linear(vec2 uv) { float d = texture2D(uTiefe, uv).r * 2.0 - 1.0; return ${zahl(2 * NAH * FERN)} / (${zahl(FERN + NAH)} - d * ${zahl(FERN - NAH)}); }
+vec3 ort(vec2 uv) { float z = linear(uv); return vec3((uv * 2.0 - 1.0) * uTan * z, -z); }
+float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+void main() {
+  vec3 p = ort(vUv);
+  if (-p.z > 250.0) { gl_FragColor = vec4(1.0); return; }
+  vec3 n = normalize(cross(ort(vUv + vec2(uPixel.x, 0.0)) - p, ort(vUv + vec2(0.0, uPixel.y)) - p));
+  float rad = 0.55 / (-p.z * uTan.y), summe = 0.0, dreh = hash2(gl_FragCoord.xy) * 6.2832;
+  for (int i = 0; i < 16; i++) {
+    if (float(i) >= uProben) break;
+    float k = (float(i) + 0.5) / uProben, a = float(i) * 2.39996 + dreh;
+    vec3 v = ort(vUv + vec2(cos(a) * uTan.y / uTan.x, sin(a)) * rad * k) - p;
+    float vv = dot(v, v);
+    summe += max(dot(v, n) + 0.01 * p.z, 0.0) / (vv + 0.05) * step(vv, 2.5);
   }
-  float r = length(vUv - 0.5);
-  c *= 1.0 - uVignette * r * r;
-  gl_FragColor = vec4(min(c, vec3(1.0)), 1.0);
+  float ao = clamp(1.0 - 1.2 * summe / uProben, 0.0, 1.0);
+  gl_FragColor = vec4(ao, ao, ao, 1.0);
+}`;
+  const ENDE_FS = KOPF + `uniform sampler2D uBild; uniform sampler2D uBloom; uniform sampler2D uAoBild; uniform vec2 uPixel; uniform float uFxaa;
+uniform float uBloomStaerke; uniform float uVignette; uniform float uAo; uniform float uKorrektur; varying vec2 vUv;
+vec3 fxaa() {
+  vec3 m = texture2D(uBild, vUv).rgb;
+  vec3 nw = texture2D(uBild, vUv + uPixel * vec2(-1.0, -1.0)).rgb, ne = texture2D(uBild, vUv + uPixel * vec2(1.0, -1.0)).rgb;
+  vec3 sw = texture2D(uBild, vUv + uPixel * vec2(-1.0, 1.0)).rgb, se = texture2D(uBild, vUv + uPixel * vec2(1.0, 1.0)).rgb;
+  vec3 L = vec3(0.299, 0.587, 0.114);
+  float lnw = dot(nw, L), lne = dot(ne, L), lsw = dot(sw, L), lse = dot(se, L), lm = dot(m, L);
+  float lmin = min(lm, min(min(lnw, lne), min(lsw, lse))), lmax = max(lm, max(max(lnw, lne), max(lsw, lse)));
+  vec2 dir = vec2(-((lnw + lne) - (lsw + lse)), (lnw + lsw) - (lne + lse));
+  float red = max((lnw + lne + lsw + lse) * 0.03125, 0.0078125);
+  dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), vec2(-8.0), vec2(8.0)) * uPixel;
+  vec3 a = 0.5 * (texture2D(uBild, vUv + dir * (1.0 / 3.0 - 0.5)).rgb + texture2D(uBild, vUv + dir * (2.0 / 3.0 - 0.5)).rgb);
+  vec3 b = a * 0.5 + 0.25 * (texture2D(uBild, vUv - dir * 0.5).rgb + texture2D(uBild, vUv + dir * 0.5).rgb);
+  float lb = dot(b, L);
+  return (lb < lmin || lb > lmax) ? a : b;
+}
+void main() {
+  vec3 c;
+  if (uFxaa > 0.5) c = fxaa(); else c = texture2D(uBild, vUv).rgb;
+  if (uAo > 0.0) {
+    float ao = (texture2D(uAoBild, vUv).r * 2.0 + texture2D(uAoBild, vUv + uPixel * vec2(1.5, 0.5)).r
+      + texture2D(uAoBild, vUv - uPixel * vec2(1.5, 0.5)).r + texture2D(uAoBild, vUv + uPixel * vec2(-0.5, 1.5)).r
+      + texture2D(uAoBild, vUv - uPixel * vec2(-0.5, 1.5)).r) / 6.0;
+    c *= mix(1.0, ao, uAo);
+  }
+  vec3 b = min(texture2D(uBloom, vUv).rgb * uBloomStaerke, vec3(1.0));
+  c = 1.0 - (1.0 - c) * (1.0 - b);
+  if (uKorrektur > 0.5) {                 // Farbkorrektur: etwas mehr Kontrast und Farbe
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+    c = clamp(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.06), 0.0, 1.0);
+  }
+  vec2 q = vUv - 0.5;
+  c *= 1.0 - uVignette * dot(q, q) * 1.5;
+  gl_FragColor = vec4(c, 1.0);
 }`;
 
   // 4×4-Matrizen (spaltenweise wie in OpenGL)
@@ -552,8 +831,9 @@ void main() {
       gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('Shader: ' + gl.getShaderInfoLog(s));
       gl.attachShader(p, s);
+      gl.deleteShader(s);
     }
-    attribute.forEach((a, i) => gl.bindAttribLocation(p, i, a));
+    attribute.forEach((a, i) => { if (a) gl.bindAttribLocation(p, i, a); });
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('Programm: ' + gl.getProgramInfoLog(p));
     const u = {};
@@ -572,85 +852,357 @@ void main() {
     return b;
   }
 
-  /** Framebuffer mit Farb-Textur (und Tiefenpuffer). */
-  function fbo(gl, w, h, mitTiefe, filter) {
+  function textur(gl, w, h, filter, format, typ) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, format || gl.RGBA, w, h, 0, format || gl.RGBA, typ || gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter || gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter || gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    let rb = null;
-    if (mitTiefe) {
-      rb = gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
-    }
+    return tex;
+  }
+
+  /** Framebuffer mit Farb-Textur. tiefe: 0 ohne, 1 = 16 Bit (Schattenkarte), 2 = Tiefe + Stencil (meist 24 Bit),
+   *  3 = Tiefe als Textur (für SSAO; geht das nicht, wie 2 und ohne tiefeTex). */
+  function fbo(gl, w, h, tiefe, filter) {
+    const tex = textur(gl, w, h, filter);
     const fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    if (rb) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    let rb = null, tiefeTex = null;
+    if (tiefe === 3 && gl.getExtension('WEBGL_depth_texture')) {
+      tiefeTex = textur(gl, w, h, gl.NEAREST, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tiefeTex, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
+        gl.deleteTexture(tiefeTex);
+        tiefeTex = null;
+      }
+    }
+    if (tiefe && !tiefeTex) {
+      rb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, tiefe === 1 ? gl.DEPTH_COMPONENT16 : gl.DEPTH_STENCIL, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, tiefe === 1 ? gl.DEPTH_ATTACHMENT : gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, rb);
+    }
     const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (st !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new Error('Framebuffer ' + w + '×' + h + ' geht nicht (0x' + st.toString(16) + ')');
-    return { fb, tex, rb, w, h };
+    return { fb, tex, rb, tiefeTex, w, h };
   }
 
   function loescheFbo(gl, f) {
     if (!f) return;
     gl.deleteFramebuffer(f.fb); gl.deleteTexture(f.tex);
     if (f.rb) gl.deleteRenderbuffer(f.rb);
+    if (f.tiefeTex) gl.deleteTexture(f.tiefeTex);
   }
 
-  /** Würfel 1×1×1 auf y = 0; je Ecke Position + Normale. */
-  function wuerfel() {
-    const seiten = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
-      [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]];
-    const ecken = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
-    const v = new Float32Array(36 * 6);
-    let k = 0;
-    for (const [n, u, w] of seiten) {
-      for (const [a, b] of ecken) {
-        for (let i = 0; i < 3; i++) {
-          v[k + i] = 0.5 * (n[i] + a * u[i] + b * w[i]) + (i === 1 ? 0.5 : 0);
-          v[k + 3 + i] = n[i];
-        }
-        k += 6;
+  // ---- Modell-Baukasten: flach schattierte Dreiecke (Low-Poly) mit Position, Normale, Farbe + Art, UV – 12 Zahlen je Ecke.
+  // Art der Farbe: 1 = Objektfarbe 1 (z. B. Wand, Anzug), 0.75 = Objektfarbe 2 (Dach, Mütze), 0.5 = leuchtet, 0 = fest.
+  const F1 = [1, 1, 1, 1], F2 = [1, 1, 1, 0.75], KEIN_UV = [-1, -1];
+  const fest = (r, g, b) => [r, g, b, 0], leucht = (r, g, b) => [r, g, b, 0.5];
+  class Netz {
+    constructor() { this.d = []; this.t = null; this.uv = null; }
+    /** Dreieck; die Normale zeigt immer von m (einem Punkt im Inneren des Teils) weg. */
+    dreieck(a, b, c, f, m, ua, ub, uc) {
+      if (this.t) { a = this.t(a); b = this.t(b); c = this.t(c); m = this.t(m); }
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz);
+      if (l < 1e-9) return;
+      if (nx * (a[0] + b[0] + c[0] - 3 * m[0]) + ny * (a[1] + b[1] + c[1] - 3 * m[1]) + nz * (a[2] + b[2] + c[2] - 3 * m[2]) < 0) nx = -nx, ny = -ny, nz = -nz;
+      for (const [p, u] of [[a, ua], [b, ub], [c, uc]]) {
+        const w = this.uv || u || KEIN_UV;
+        this.d.push(p[0], p[1], p[2], nx / l, ny / l, nz / l, f[0], f[1], f[2], f[3], w[0], w[1]);
       }
     }
-    return v;
+    viereck(a, b, c, e, f, m, uv) {
+      this.dreieck(a, b, c, f, m, uv && uv[0], uv && uv[1], uv && uv[2]);
+      this.dreieck(a, c, e, f, m, uv && uv[0], uv && uv[2], uv && uv[3]);
+    }
   }
 
-  /** Was alle Stufen teilen: Shader, Würfel, Bildschirm-Rechteck, Sonne. */
+  /** Quader; mit fenster bekommen die Seitenwände ein Fenster-Raster (UV in Fensterfeldern, ca. 2,4 m × 2,8 m). */
+  function quader(n, x0, y0, z0, x1, y1, z1, f, fenster) {
+    const m = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], st = Math.max(1, Math.round((y1 - y0) / 2.8));
+    const seite = (a, b, c, e, breite) => {
+      const fe = Math.max(1, Math.round(breite / 2.4));
+      n.viereck(a, b, c, e, f, m, fenster ? [[0, 0], [fe, 0], [fe, st], [0, st]] : null);
+    };
+    seite([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], x1 - x0);
+    seite([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], x1 - x0);
+    seite([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], z1 - z0);
+    seite([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], z1 - z0);
+    n.viereck([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], f, m);
+    n.viereck([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], f, m);
+  }
+
+  /** Säule, Kegelstumpf oder Kegel (r1 = 0) um die y-Achse. */
+  function saeule(n, x, y, z, r0, r1, h, seiten, f, opt = {}) {
+    const m = [x, y + h / 2, z], dreh = opt.dreh || 0, st = Math.max(1, Math.round(h / 2.8));
+    const P = (r, yy, i) => { const a = dreh + i / seiten * 2 * Math.PI; return [x + r * Math.cos(a), yy, z + r * Math.sin(a)]; };
+    for (let i = 0; i < seiten; i++) {
+      const a = P(r0, y, i), b = P(r0, y, i + 1), c = P(r1, y + h, i + 1), e = P(r1, y + h, i);
+      if (r1 > 0) n.viereck(a, b, c, e, f, m, opt.fenster ? [[0, 0], [1, 0], [1, st], [0, st]] : null);
+      else n.dreieck(a, b, c, f, m);
+      if (opt.boden && r0 > 0) n.dreieck([x, y, z], a, b, f, m);
+      if (r1 > 0 && opt.deckel !== false) n.dreieck([x, y + h, z], e, c, f, m);
+    }
+  }
+
+  /** Kugel (gedrückt oder gezogen); mit rnd und wackel wird sie zerklüftet (Felsen, Laub). */
+  function kugel(n, x, y, z, rx, ry, rz, ringe, segs, f, rnd, wackel) {
+    const m = [x, y, z], p = [];
+    for (let j = 0; j <= ringe; j++) {
+      const reihe = [], th = j / ringe * Math.PI;
+      for (let i = 0; i < segs; i++) {
+        const ph = i / segs * 2 * Math.PI, k = j === 0 || j === ringe || !rnd ? 1 : 1 + (rnd() - 0.5) * 2 * wackel;
+        reihe.push([x + rx * k * Math.sin(th) * Math.cos(ph), y + ry * k * Math.cos(th), z + rz * k * Math.sin(th) * Math.sin(ph)]);
+      }
+      p.push(reihe);
+    }
+    for (let j = 0; j < ringe; j++) {
+      for (let i = 0; i < segs; i++) {
+        const a = p[j][i], b = p[j][(i + 1) % segs], c = p[j + 1][(i + 1) % segs], e = p[j + 1][i];
+        if (j === 0) n.dreieck(a, c, e, f, m);
+        else if (j === ringe - 1) n.dreieck(a, b, c, f, m);
+        else n.viereck(a, b, c, e, f, m);
+      }
+    }
+  }
+
+  /** Durchsichtige Karten (Gras: 2 gekreuzte, Laub: 3 gekreuzte Rechtecke); Normale nach oben, UV 0…1. */
+  function karten(anzahl, y0) {
+    const n = new Netz();
+    for (let k = 0; k < anzahl; k++) {
+      const a = k * Math.PI / anzahl, c = Math.cos(a) * 0.5, s = Math.sin(a) * 0.5;
+      const ecken = [[-c, y0, -s, 0, 0], [c, y0, s, 1, 0], [c, y0 + 1, s, 1, 1], [-c, y0, -s, 0, 0], [c, y0 + 1, s, 1, 1], [-c, y0 + 1, -s, 0, 1]];
+      for (const [x, y, z, u, v] of ecken) n.d.push(x, y, z, 0, 1, 0, 1, 1, 1, 1, u, v);
+    }
+    return n;
+  }
+
+  /** Alle Modelle einer Stufe bauen (je ein Vertex-Puffer); lod 0–3 = mehr Ecken bei Bäumen, Büschen, Felsen.
+   *  Figuren schauen nach +z, alles steht auf y = 0. */
+  function baueModelle(lod) {
+    const r = zufall(7), netze = { gras: karten(2, 0), laubkarte: karten(3, -0.5) };
+    const RINGE = [3, 5, 7, 8][lod], SEGS = [6, 8, 12, 14][lod];
+    const holz = fest(0.56, 0.38, 0.24), stamm = fest(0.45, 0.3, 0.2), stein = fest(0.6, 0.58, 0.55), tuer = fest(0.5, 0.3, 0.18);
+    // Häuser: Hütte, zweistöckiges Haus, Langhaus – Wände Farbe 1 mit Fenstern, Satteldach Farbe 2
+    [[6, 5, 3.2], [7, 6, 5.6], [10, 5, 3.2]].forEach(([b, t, h], v) => {
+      const n = new Netz(), x0 = -b / 2, x1 = b / 2, z0 = -t / 2, z1 = t / 2, ue = 0.5, dh = t * 0.42, md = [0, h, 0];
+      quader(n, x0 - 0.25, -1.6, z0 - 0.25, x1 + 0.25, 0.3, z1 + 0.25, stein);
+      quader(n, x0, 0.3, z0, x1, h, z1, F1, true);
+      n.viereck([x0 - ue, h - 0.2, z0 - ue], [x1 + ue, h - 0.2, z0 - ue], [x1 + ue, h + dh, 0], [x0 - ue, h + dh, 0], F2, md);
+      n.viereck([x0 - ue, h - 0.2, z1 + ue], [x1 + ue, h - 0.2, z1 + ue], [x1 + ue, h + dh, 0], [x0 - ue, h + dh, 0], F2, md);
+      n.dreieck([x0, h, z0], [x0, h, z1], [x0, h + dh * 0.93, 0], F1, md);
+      n.dreieck([x1, h, z0], [x1, h, z1], [x1, h + dh * 0.93, 0], F1, md);
+      quader(n, -0.6, 0.3, z1, 0.6, 2.4, z1 + 0.08, tuer);
+      quader(n, -0.9, 0, z1, 0.9, 0.32, z1 + 0.7, stein);
+      quader(n, x1 - 1.9, h + 0.2, -t / 4 - 0.35, x1 - 1.2, h + dh + 0.5, -t / 4 + 0.35, fest(0.68, 0.36, 0.3));
+      if (v === 2) quader(n, x0 + 1.2, 0.3, z1, x0 + 2.2, 2.2, z1 + 0.08, tuer);
+      netze['haus' + v] = n;
+    });
+    // Aussichtsturm aus Holz mit Leiter, Plattform und Spitzdach
+    {
+      const n = new Netz();
+      for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]]) {
+        quader(n, x - 0.18, -1, z - 0.18, x + 0.18, 7.1, z + 0.18, holz);
+        quader(n, x * 1.3 - 0.1, 7.35, z * 1.3 - 0.1, x * 1.3 + 0.1, 9.7, z * 1.3 + 0.1, holz);
+      }
+      for (const y of [2.4, 4.8]) {
+        quader(n, -1.6, y, -1.7, 1.6, y + 0.2, -1.5, holz); quader(n, -1.6, y, 1.5, 1.6, y + 0.2, 1.7, holz);
+        quader(n, -1.7, y, -1.6, -1.5, y + 0.2, 1.6, holz); quader(n, 1.5, y, -1.6, 1.7, y + 0.2, 1.6, holz);
+      }
+      quader(n, -2.3, 7.0, -2.3, 2.3, 7.35, 2.3, fest(0.74, 0.55, 0.34));
+      quader(n, -2.3, 8.2, -2.3, 2.3, 8.35, -2.15, holz); quader(n, -2.3, 8.2, 2.15, 2.3, 8.35, 2.3, holz);
+      quader(n, -2.3, 8.2, -2.3, -2.15, 8.35, 2.3, holz); quader(n, 2.15, 8.2, -2.3, 2.3, 8.35, 2.3, holz);
+      quader(n, -0.5, 0, 1.8, -0.38, 7.0, 1.92, holz); quader(n, 0.38, 0, 1.8, 0.5, 7.0, 1.92, holz);
+      for (let y = 0.5; y < 7; y += 0.6) quader(n, -0.45, y, 1.82, 0.45, y + 0.08, 1.9, holz);
+      saeule(n, 0, 9.7, 0, 3.9, 0, 2.0, 4, F2, { dreh: Math.PI / 4, boden: true });
+      netze.turm0 = n;
+    }
+    // Steinturm mit Fenstern, Zinnenkranz und Kegeldach
+    {
+      const n = new Netz();
+      saeule(n, 0, -1, 0, 2.7, 2.5, 12, 8, F1, { fenster: true, dreh: Math.PI / 8 });
+      saeule(n, 0, 11, 0, 3.1, 3.1, 1.0, 8, F1, { dreh: Math.PI / 8, boden: true });
+      saeule(n, 0, 12, 0, 3.3, 0, 3.8, 8, F2, { dreh: Math.PI / 8, boden: true });
+      quader(n, -0.6, 0, 2.3, 0.6, 2.3, 2.75, tuer);
+      netze.turm1 = n;
+    }
+    // Tanne, Laubbaum (zwei Formen), Palme
+    {
+      const n = new Netz(), lagen = [[1.5, 2.3, 2.7], [3.0, 1.85, 2.5], [4.4, 1.3, 2.3]];
+      if (lod >= 2) lagen.splice(1, 0, [2.2, 2.1, 2.6]);
+      if (lod >= 3) lagen.splice(3, 0, [3.7, 1.6, 2.4]);
+      saeule(n, 0, -0.5, 0, 0.32, 0.22, 2.5, Math.max(5, SEGS >> 1), stamm);
+      lagen.forEach(([y, rr, h], k) => saeule(n, 0, y, 0, rr, 0, h, SEGS, F1, { boden: true, dreh: k * 0.4 }));
+      netze.tanne = n;
+    }
+    for (let v = 0; v < 2; v++) {
+      const n = new Netz();
+      saeule(n, 0, -0.5, 0, 0.34, 0.24, 4.0, Math.max(5, SEGS >> 1), stamm);
+      kugel(n, 0, 4.4, 0, 2.2, 1.9, 2.2, RINGE, SEGS, F1, r, 0.12);
+      if (lod) {
+        kugel(n, v ? -1.2 : 1.1, 3.5, 0.6, 1.3, 1.1, 1.3, RINGE - 1, SEGS - 1, F1, r, 0.12);
+        kugel(n, v ? 1.0 : -0.9, 3.8, -0.7, 1.2, 1.0, 1.2, RINGE - 1, SEGS - 1, F1, r, 0.1);
+      }
+      if (lod >= 3) kugel(n, 0.3, 5.6, 0.2, 1.3, 1.0, 1.3, RINGE - 1, SEGS - 1, F1, r, 0.12);
+      netze['laub' + v] = n;
+    }
+    {
+      const n = new Netz(), teile = [1, 1, 2, 3][lod];
+      let x = 0, y = -0.5;
+      for (let i = 0; i < 6; i++) {
+        saeule(n, x, y, 0, 0.3 - i * 0.02, 0.28 - i * 0.02, 1.15, Math.max(5, SEGS >> 1), fest(0.62, 0.47, 0.32), { deckel: i === 5 });
+        x += 0.1 * i; y += 1.1;
+      }
+      for (let k = 0; k < 7; k++) {   // Wedel: hängende Blätter, auf hohen Stufen feiner unterteilt
+        const a = k / 7 * 2 * Math.PI + 0.3, dx = Math.cos(a), dz = Math.sin(a), m = [x, y - 4, 0];
+        const punkt = t => { const l = 3.2 * t; return [x + dx * l, y + 0.9 * t - 1.7 * t * t, dz * l]; };
+        const breite = t => 0.62 * Math.sin(Math.PI * Math.min(1, t * 1.1));
+        let vorher = [[x, y, 0], [x, y, 0]];
+        for (let j = 1; j <= teile * 2; j++) {
+          const t = j / (teile * 2), p = punkt(t), b = breite(t);
+          const jetzt = [[p[0] - dz * b, p[1], p[2] + dx * b], [p[0] + dz * b, p[1], p[2] - dx * b]];
+          n.viereck(vorher[0], vorher[1], jetzt[1], jetzt[0], F1, m);
+          vorher = jetzt;
+        }
+      }
+      for (let k = 0; k < 3; k++) kugel(n, x + 0.25 * Math.cos(k * 2.1), y - 0.25, 0.25 * Math.sin(k * 2.1), 0.17, 0.17, 0.17, 3, 5, fest(0.42, 0.3, 0.16));
+      netze.palme = n;
+    }
+    // Busch mit Blüten, zwei Felsen, Blumen-Büschel
+    {
+      const n = new Netz();
+      kugel(n, 0, 0.6, 0, 1.1, 0.85, 1.0, RINGE, SEGS, F1, r, 0.15);
+      kugel(n, 0.8, 0.45, 0.3, 0.75, 0.6, 0.7, RINGE - 1, SEGS - 1, F1, r, 0.15);
+      kugel(n, -0.7, 0.4, -0.2, 0.7, 0.55, 0.7, RINGE - 1, SEGS - 1, F1, r, 0.15);
+      for (let k = 0; k < 6; k++) { const a = k * 1.9; kugel(n, Math.cos(a) * 0.8, 0.75 + (k % 3) * 0.18, Math.sin(a) * 0.75, 0.13, 0.13, 0.13, 2, 4, F2); }
+      netze.busch = n;
+    }
+    for (let v = 0; v < 2; v++) {
+      const n = new Netz();
+      if (v === 0) kugel(n, 0, 0.3, 0, 1.5, 1.0, 1.2, RINGE, SEGS - 1, F1, r, 0.22);
+      else { kugel(n, 0, 0.5, 0, 1.1, 1.5, 1.0, RINGE, SEGS - 2, F1, r, 0.25); kugel(n, 1.2, 0.2, 0.4, 0.7, 0.5, 0.6, 3, 5, F1, r, 0.2); }
+      netze['fels' + v] = n;
+    }
+    {
+      const n = new Netz();
+      for (let k = 0; k < 7; k++) {
+        const bx = (r() - 0.5) * 0.8, bz = (r() - 0.5) * 0.8, hh = 0.5 + r() * 0.4, lx = (r() - 0.5) * 0.3, lz = (r() - 0.5) * 0.3;
+        n.dreieck([bx - 0.07, 0, bz], [bx + 0.07, 0, bz], [bx + lx, hh, bz + lz], F1, [bx, 0.2, bz - 1]);
+      }
+      for (let k = 0; k < 4; k++) {
+        const bx = (r() - 0.5) * 0.7, bz = (r() - 0.5) * 0.7, hh = 0.5 + r() * 0.3;
+        n.dreieck([bx - 0.03, 0, bz], [bx + 0.03, 0, bz], [bx, hh, bz], F1, [bx, 0.2, bz - 1]);
+        kugel(n, bx, hh, bz, 0.15, 0.1, 0.15, 2, 5, F2);
+      }
+      netze.blumen = n;
+    }
+    // Laterne (Licht bei 0.75 | 3.6 | 0) und Lagerfeuer mit Bänken (Licht bei 0 | 0.9 | 0)
+    {
+      const n = new Netz(), metall = fest(0.22, 0.22, 0.27);
+      quader(n, -0.25, -0.5, -0.25, 0.25, 0.3, 0.25, stein);
+      quader(n, -0.08, 0.3, -0.08, 0.08, 4.1, 0.08, metall);
+      quader(n, -0.05, 3.95, -0.05, 0.85, 4.1, 0.05, metall);
+      quader(n, 0.55, 3.35, -0.2, 0.95, 3.85, 0.2, leucht(1.0, 0.82, 0.45));
+      saeule(n, 0.75, 3.85, 0, 0.36, 0, 0.3, 4, metall, { dreh: Math.PI / 4, boden: true });
+      netze.laterne = n;
+    }
+    {
+      const n = new Netz();
+      for (let k = 0; k < 7; k++) { const a = k / 7 * 2 * Math.PI; kugel(n, Math.cos(a) * 0.8, 0.1, Math.sin(a) * 0.8, 0.26, 0.2, 0.26, 3, 5, stein, r, 0.2); }
+      for (let k = 0; k < 3; k++) {
+        const c = Math.cos(k * Math.PI / 3), s = Math.sin(k * Math.PI / 3);
+        n.t = p => [p[0] * c - p[2] * s, p[1], p[0] * s + p[2] * c];
+        quader(n, -0.7, 0.05, -0.1, 0.7, 0.25, 0.1, fest(0.45, 0.28, 0.16));
+      }
+      n.t = null;
+      saeule(n, 0, 0.1, 0, 0.45, 0, 1.2, 6, leucht(1.0, 0.45, 0.1), { boden: true });
+      saeule(n, 0.05, 0.1, 0.05, 0.25, 0, 0.85, 5, leucht(1.0, 0.85, 0.35), { boden: true, dreh: 0.5 });
+      quader(n, -0.9, 0, 1.6, 0.9, 0.45, 2.0, holz);
+      quader(n, -0.9, 0, -2.0, 0.9, 0.45, -1.6, holz);
+      netze.feuer = n;
+    }
+    // Figuren in drei Hauttönen: großer Kopf, Mütze und Rucksack (Farbe 2), Anzug (Farbe 1), Arme und Beine schwingen
+    [[1.0, 0.82, 0.68], [0.86, 0.62, 0.45], [0.55, 0.37, 0.25]].forEach((haut, v) => {
+      const n = new Netz(), dunkel = fest(0.16, 0.16, 0.22), h = fest(...haut);
+      for (const [id, s] of [[0, 1], [1, -1]]) {
+        n.uv = [0.75, -2 - id];
+        const x0 = s > 0 ? 0.05 : -0.29;
+        quader(n, x0, 0.1, -0.12, x0 + 0.24, 0.75, 0.12, F1);
+        quader(n, x0 - 0.02, 0, -0.14, x0 + 0.26, 0.16, 0.2, dunkel);
+      }
+      for (const [id, s] of [[2, 1], [3, -1]]) {
+        n.uv = [1.25, -2 - id];
+        quader(n, s > 0 ? 0.36 : -0.52, 0.78, -0.09, s > 0 ? 0.52 : -0.36, 1.3, 0.09, F1);
+        kugel(n, s * 0.44, 0.72, 0, 0.11, 0.11, 0.11, 3, 5, h);
+      }
+      n.uv = null;
+      saeule(n, 0, 0.62, 0, 0.36, 0.33, 0.72, 8, F1, { dreh: Math.PI / 8 });
+      kugel(n, 0, 1.72, 0, 0.42, 0.4, 0.4, 6, 9, h);
+      for (const s of [1, -1]) kugel(n, s * 0.15, 1.76, 0.355, 0.075, 0.09, 0.05, 3, 5, dunkel);
+      kugel(n, 0, 1.9, -0.02, 0.45, 0.26, 0.44, 4, 9, F2);
+      quader(n, -0.26, 1.86, 0.25, 0.26, 1.92, 0.66, F2);
+      quader(n, -0.25, 0.8, -0.5, 0.25, 1.3, -0.28, F2);
+      netze['figur' + v] = n;
+    });
+    return netze;
+  }
+
+  /** Was alle Stufen teilen: Shader, Bildschirm-Rechteck, Meeresfläche, Instanzen-Erweiterung. */
   function baueGemeinsam(gl) {
+    const ATTR = ['aPos', 'aNormal', 'aFarbe', 'aUv', 'aInst', 'aInst2'];
     const g = {
-      szene: programm(gl, SZENE_VS, SZENE_FS, ['aPos', 'aNormal']),
-      tiefe: programm(gl, TIEFE_VS, TIEFE_FS, ['aPos']),
-      post: programm(gl, POST_VS, POST_FS, ['aPos']),
-      wuerfel: puffer(gl, gl.ARRAY_BUFFER, wuerfel()),
+      szene: programm(gl, SZENE_VS, SZENE_FS, ATTR),
+      tiefe: programm(gl, TIEFE_VS, TIEFE_FS, ['aPos', null, null, 'aUv', 'aInst', 'aInst2']),
+      himmel: programm(gl, HIMMEL_VS, HIMMEL_FS, ['aPos']),
+      wasser: programm(gl, WASSER_VS, WASSER_FS, ['aPos']),
+      hell: programm(gl, POST_VS, HELL_FS, ['aPos']),
+      blur: programm(gl, POST_VS, BLUR_FS, ['aPos']),
+      ao: programm(gl, POST_VS, AO_FS, ['aPos']),
+      ende: programm(gl, POST_VS, ENDE_FS, ['aPos']),
+      inst: gl.getExtension('ANGLE_instanced_arrays'),
       quad: puffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])),
-      leer: gl.createTexture(),
-      einheit: M.neu(), mvp: M.neu(), vp: M.neu(), proj: M.neu(), view: M.neu(), lichtVp: M.neu(),
-      lichtPos: new Float32Array(24),
-      lichtFarbe: new Float32Array([1, 0.75, 0.4, 0.4, 0.7, 1, 1, 0.5, 0.3, 0.6, 1, 0.6, 1, 0.9, 0.5, 0.5, 0.6, 1, 1, 0.6, 0.8, 0.7, 0.9, 1]),
-      kamera: new Float32Array(3),
+      meer: puffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1])),
+      leer: gl.createTexture(), weiss: gl.createTexture(),
+      einheit: M.neu(), vp: M.neu(), proj: M.neu(), view: M.neu(), meerM: M.neu(),
+      lichtVp: M.neu(), lichtView: M.neu(), lichtProj: M.neu(),
+      licht: new Float32Array(64), kamera: new Float32Array(3),
     };
     gl.bindTexture(gl.TEXTURE_2D, g.leer);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+    gl.bindTexture(gl.TEXTURE_2D, g.weiss);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
-    const l = Math.hypot(...SONNE);
-    M.mal(g.lichtVp, M.ortho(M.neu(), -WELT - 10, WELT + 10, -WELT - 10, WELT + 10, 1, 500),
-      M.blick(M.neu(), SONNE[0] / l * 250, SONNE[1] / l * 250, SONNE[2] / l * 250, 0, 0, 0));
     gl.disable(gl.DITHER);
+    // Draw-Calls zählen (für die Anzeige „… Draw-Calls pro Bild“)
+    g.dc = 0;
+    for (const name of ['drawArrays', 'drawElements']) {
+      const echt = gl[name].bind(gl);
+      gl[name] = (a, b, c, d) => { g.dc++; echt(a, b, c, d); };
+    }
+    if (g.inst) {
+      const echt = g.inst.drawArraysInstancedANGLE.bind(g.inst);
+      g.inst.drawArraysInstancedANGLE = (a, b, c, d) => { g.dc++; echt(a, b, c, d); };
+    }
     return g;
   }
 
   function loescheGemeinsam(gl, g) {
-    for (const p of [g.szene, g.tiefe, g.post]) gl.deleteProgram(p.p);
-    gl.deleteBuffer(g.wuerfel); gl.deleteBuffer(g.quad); gl.deleteTexture(g.leer);
+    for (const p of [g.szene, g.tiefe, g.himmel, g.wasser, g.hell, g.blur, g.ao, g.ende]) gl.deleteProgram(p.p);
+    gl.deleteBuffer(g.quad); gl.deleteBuffer(g.meer); gl.deleteTexture(g.leer); gl.deleteTexture(g.weiss);
   }
 
-  /** Gelände, Gebäude, Spieler und Framebuffer für eine Grafik-Stufe. */
+  // Figuren 0–5 laufen auf dem Weg (0 = die vor der Kamera): [Vorsprung als Winkel, seitlicher Abstand]
+  const TRUPP = [[0, 0], [0.19, -2.2], [0.27, 2.4], [0.4, -1.4], [0.52, 2.0], [0.66, 0]];
+  const ANZUG = [[1.0, 0.58, 0.14], [0.66, 0.46, 1.0], [0.2, 0.74, 1.0], [1.0, 0.36, 0.55], [0.55, 0.9, 0.24], [1.0, 0.86, 0.2],
+    [0.18, 0.88, 0.74], [0.96, 0.3, 0.26]];
+
+  /** Gelände, Häuser, Türme, Pflanzen, Laternen, Figuren und Framebuffer für eine Grafik-Stufe. */
   function baueStufe(gl, st) {
     const n = st.gelaende, schritt = 2 * WELT / (n - 1);
     const v = new Float32Array(n * n * 6);
@@ -670,194 +1222,529 @@ void main() {
         idx[k++] = a; idx[k++] = c; idx[k++] = b; idx[k++] = b; idx[k++] = c; idx[k++] = d;
       }
     }
-    const r = zufall(42);
-    const PALETTE = [[0.62, 0.62, 0.64], [0.78, 0.70, 0.56], [0.58, 0.42, 0.30], [0.40, 0.50, 0.68], [0.66, 0.34, 0.28], [0.85, 0.82, 0.74]];
-    const modelle = [], farben = [];
-    for (let i = 0; i < st.objekte; i++) {
-      // Gleich viele Objekte wie in der App, aber eine freie Schneise auf der Kamerabahn (Radius 70) –
-      // sonst fliegt die Kamera durch Hauswände.
-      let x, z;
-      do { x = (r() * 2 - 1) * (WELT - 5); z = (r() * 2 - 1) * (WELT - 5); } while (Math.abs(Math.hypot(x, z) - 70) < 7);
-      modelle.push(M.modell(new Float32Array(16), x, hoeheBei(x, z) - 0.5, z, r() * Math.PI / 2, 2 + r() * 5, 3 + r() * 14, 2 + r() * 5));
-      const p = PALETTE[Math.floor(r() * PALETTE.length)], hell = 0.8 + r() * 0.3;
-      farben.push([p[0] * hell, p[1] * hell, p[2] * hell]);
+
+    // Objekte verteilen: nie auf dem Weg der Kamera (7,5 m plus Größe frei), möglichst ohne Überlappen
+    const r = zufall(42), raster = new Map(), ZELLE = 8, objekte = [], lampen = [], haeuser = new Set();
+    const schluessel = (i, j) => i * 1000 + j;
+    const frei = (x, z, rad) => {
+      const ci = Math.floor(x / ZELLE), cj = Math.floor(z / ZELLE);
+      for (let i = ci - 2; i <= ci + 2; i++) {
+        for (let j = cj - 2; j <= cj + 2; j++) {
+          const liste = raster.get(schluessel(i, j));
+          if (liste) for (const o of liste) if ((o[0] - x) ** 2 + (o[1] - z) ** 2 < (o[2] + rad) ** 2) return false;
+        }
+      }
+      return true;
+    };
+    const merke = (x, z, rad) => {
+      const s = schluessel(Math.floor(x / ZELLE), Math.floor(z / ZELLE));
+      if (!raster.has(s)) raster.set(s, []);
+      raster.get(s).push([x, z, rad]);
+    };
+    const steil = (x, z) => Math.hypot(hoeheBei(x + 1, z) - hoeheBei(x - 1, z), hoeheBei(x, z + 1) - hoeheBei(x, z - 1)) / 2;
+    const innen = (x, z) => Math.hypot(x, z) < pfadR(Math.atan2(z, x));
+    const platz = (rad, ok, mitte, streu) => {
+      let notfall = null;
+      for (let versuch = 0; versuch < 50; versuch++) {
+        let x, z;
+        if (mitte && versuch < 35) {
+          const a = r() * 2 * Math.PI, d = Math.sqrt(r()) * streu;
+          x = mitte[0] + Math.cos(a) * d; z = mitte[1] + Math.sin(a) * d;
+        } else {
+          const a = r() * 2 * Math.PI, d = Math.sqrt(r()) * INSEL * 1.1;
+          x = Math.cos(a) * d; z = Math.sin(a) * d;
+        }
+        const h = hoeheBei(x, z);
+        if (h < 0.3 || pfadAbstand(x, z) < 7.5 + rad || !ok(x, z, h)) continue;
+        if (frei(x, z, rad)) { merke(x, z, rad); return [x, z, h]; }
+        if (!notfall) notfall = [x, z, h];
+      }
+      while (!notfall) {   // sehr selten: irgendwo an Land abseits des Wegs
+        const a = r() * 2 * Math.PI, d = Math.sqrt(r()) * INSEL * 0.9, x = Math.cos(a) * d, z = Math.sin(a) * d, h = hoeheBei(x, z);
+        if (h > 0.5 && pfadAbstand(x, z) > 7.5 + rad) notfall = [x, z, h];
+      }
+      merke(notfall[0], notfall[1], rad);
+      return notfall;
+    };
+    const wahl = a => a[Math.floor(r() * a.length)];
+    const setze = (netz, x, y, z, dreh, gr, f1, f2) => objekte.push({
+      netz, m: M.modell(new Float32Array(16), x, y, z, dreh, gr, gr, gr), f1: new Float32Array(f1), f2: new Float32Array(f2 || f1) });
+
+    // Laternen und Lagerfeuer am Weg – ihre Lichter sind die Punktlichter der Stufe (die nächsten zur Kamera)
+    for (let i = 0; i < LAMPEN; i++) {
+      const w = START + 0.32 + i * 2 * Math.PI / LAMPEN, [px, pz] = pfad(w), feuer = i % 3 === 1;
+      const seite = feuer || i % 2 ? 1 : -1, d = feuer ? 7 : 5.2;
+      const x = px + Math.cos(w) * d * seite, z = pz + Math.sin(w) * d * seite, h = hoeheBei(x, z);
+      const dx = -Math.cos(w) * seite, dz = -Math.sin(w) * seite;     // Richtung Weg
+      merke(x, z, feuer ? 2.4 : 0.8);
+      if (feuer) {
+        setze('feuer', x, h - 0.05, z, r() * 6, 1, [1, 1, 1]);
+        lampen.push({ x, y: h + 0.9, z, feuer: true });
+      } else {
+        setze('laterne', x, h, z, Math.atan2(-dz, dx), 1, [1, 1, 1]);
+        lampen.push({ x: x + dx * 0.75, y: h + 3.6, z: z + dz * 0.75, feuer: false });
+      }
     }
+
+    // Dörfer: zwei gleich am Anfang links und rechts vom Weg, zwei weiter hinten
+    const ausPfad = (w, d) => { const [x, z] = pfad(w); return [x + Math.cos(w) * d, z + Math.sin(w) * d]; };
+    const DOERFER = [ausPfad(START + 0.24, 21), ausPfad(START + 0.85, -19), ausPfad(START + 2.6, 21), ausPfad(START + 4.3, -18)];
+    const WAND = [[0.98, 0.92, 0.80], [0.72, 0.86, 0.98], [0.78, 0.95, 0.80], [1.0, 0.80, 0.68], [0.88, 0.80, 1.0], [1.0, 0.93, 0.62]];
+    const DACH = [[0.86, 0.28, 0.22], [0.26, 0.46, 0.86], [0.16, 0.60, 0.62], [0.95, 0.52, 0.18], [0.56, 0.32, 0.78]];
+    const nHaus = Math.min(70, Math.round(st.objekte * 0.1));
+    for (let i = 0; i < nHaus; i++) {
+      const art = Math.floor(r() * 3), rad = [4.4, 5.2, 6.2][art];
+      const dorf = i < nHaus * 0.65 ? DOERFER[i % DOERFER.length] : null;
+      const [x, z] = platz(rad, (x, z, h) => h > 1.8 && h < 12 && steil(x, z) < 0.22, dorf, 17);
+      let y = -99;   // auf die höchste Ecke setzen, der Sockel reicht nach unten
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) y = Math.max(y, hoeheBei(x + a * rad * 0.7, z + b * rad * 0.7));
+      setze('haus' + art, x, y - 0.25, z, dorf ? Math.atan2(dorf[0] - x, dorf[1] - z) : r() * 2 * Math.PI, 1, wahl(WAND), wahl(DACH));
+      for (let a = -rad; a <= rad; a += 2) for (let b = -rad; b <= rad; b += 2) {
+        if (a * a + b * b <= rad * rad * 0.7) haeuser.add(schluessel(Math.floor((x + a) / 2), Math.floor((z + b) / 2)));
+      }
+    }
+    const nTurm = Math.min(16, Math.max(3, Math.round(st.objekte * 0.02)));
+    for (let i = 0; i < nTurm; i++) {
+      const steinturm = i % 2 === 1;
+      const [x, z, h] = platz(3.6, (x, z, h) => h > 1.6 && steil(x, z) < 0.3, i < 2 ? DOERFER[i] : null, 15);
+      setze(steinturm ? 'turm1' : 'turm0', x, h - 0.1, z, r() * 2 * Math.PI, 1,
+        steinturm ? wahl([[0.88, 0.84, 0.76], [0.80, 0.78, 0.76], [0.94, 0.86, 0.72]]) : [1, 1, 1], wahl(DACH));
+    }
+
+    // Bäume (instanziert, ein Draw-Call je Baumart); zwischen Weg und Küste lockerer, damit man aufs Meer sieht
+    const locker = (x, z) => innen(x, z) || r() < 0.5;
+    const baeume = { tanne: [], laub0: [], laub1: [], palme: [] }, laub = [];
+    for (let i = 0; i < st.baeume; i++) {
+      const art = r(), gr = 0.85 + r() * 0.45, dreh = r() * 2 * Math.PI;
+      if (art < 0.22) {
+        const [x, z, h] = platz(1.8, (x, z, h) => h > 0.4 && h < 2.8, null);
+        baeume.palme.push(x, h - 0.1, z, dreh, gr, ...wahl([[0.3, 0.66, 0.2], [0.4, 0.74, 0.22]]));
+      } else if (art < 0.55) {
+        const [x, z, h] = platz(2.2 * gr, (x, z, h) => h > 1.4 && h < 19 && locker(x, z), null);
+        baeume.tanne.push(x, h - 0.1, z, dreh, gr, ...wahl([[0.16, 0.45, 0.22], [0.2, 0.52, 0.25], [0.13, 0.42, 0.28]]));
+      } else {
+        const [x, z, h] = platz(2.3 * gr, (x, z, h) => h > 1.4 && h < 15 && locker(x, z), null);
+        const f = r() < 0.12 ? [1.0, 0.6, 0.74] : r() < 0.12 ? [0.98, 0.62, 0.18] : wahl([[0.36, 0.66, 0.2], [0.45, 0.72, 0.18], [0.28, 0.6, 0.22]]);
+        baeume['laub' + (i % 2)].push(x, h - 0.1, z, dreh, gr, ...f);
+        for (let k = 0; k < st.laub; k++) {   // Laubkarten rund um die Krone
+          const a = r() * 2 * Math.PI, b = Math.acos(r() * 1.6 - 0.6), hell = 0.85 + r() * 0.3;
+          laub.push(x + Math.sin(b) * Math.cos(a) * 2.1 * gr, h + (4.4 + Math.cos(b) * 1.8) * gr, z + Math.sin(b) * Math.sin(a) * 2.1 * gr,
+            r() * Math.PI, (1.3 + r() * 0.6) * gr, f[0] * hell, f[1] * hell, f[2] * hell);
+        }
+      }
+    }
+    // Grasbüschel in einem breiten Band um den Weg (dort sieht man sie), nicht auf Sand, Fels oder in Häusern
+    const gras = new Float32Array(st.gras * 8);
+    let nGras = 0;
+    for (let versuch = 0; nGras < st.gras && versuch < st.gras * 4; versuch++) {
+      const w = r() * 2 * Math.PI, d = (r() * 2 - 1) * 42, rr = pfadR(w) + d, x = Math.cos(w) * rr, z = Math.sin(w) * rr;
+      const h = hoeheBei(x, z);
+      if (h < 1.6 || h > 13 || Math.abs(d) < 1.3 || haeuser.has(Math.floor(x / 2) * 1000 + Math.floor(z / 2))) continue;
+      const gr = 0.6 + r() * 0.6, hell = 0.8 + r() * 0.4, gelb = r() * 0.25;
+      gras.set([x, h - 0.08, z, r() * Math.PI, gr, (0.36 + gelb) * hell, (0.7 + gelb * 0.3) * hell, 0.2 * hell], nGras * 8);
+      nGras++;
+    }
+
+    const BLUETE = [[1.0, 0.42, 0.6], [1.0, 0.86, 0.25], [1.0, 1.0, 1.0], [0.72, 0.5, 1.0], [1.0, 0.5, 0.25]];
+    const rest = Math.max(0, st.objekte - LAMPEN - nHaus - nTurm);
+    const nBusch = Math.round(rest * 0.4), nFels = Math.round(rest * 0.25), nBlume = rest - nBusch - nFels;
+    for (let i = 0; i < nBusch; i++) {
+      const gr = 0.8 + r() * 0.6, [x, z, h] = platz(1.3 * gr, (x, z, h) => h > 0.8 && h < 16 && locker(x, z), null);
+      setze('busch', x, h - 0.15, z, r() * 2 * Math.PI, gr, wahl([[0.3, 0.6, 0.2], [0.38, 0.68, 0.22], [0.24, 0.52, 0.2]]), wahl(BLUETE));
+    }
+    for (let i = 0; i < nFels; i++) {
+      const gr = 0.6 + r() * 1.0, [x, z, h] = platz(1.6 * gr, () => true, null), grau = 0.52 + r() * 0.16;
+      setze('fels' + (i % 2), x, h - 0.2, z, r() * 2 * Math.PI, gr, r() < 0.25 ? [0.78, 0.66, 0.5] : [grau, grau * 0.97, grau * 0.94]);
+    }
+    for (let i = 0; i < nBlume; i++) {
+      const gr = 1.0 + r() * 0.5, [x, z, h] = platz(0.6, (x, z, h) => h > 1.2 && h < 12, null);
+      setze('blumen', x, h - 0.05, z, r() * 2 * Math.PI, gr, wahl([[0.36, 0.7, 0.22], [0.46, 0.76, 0.24]]), wahl(BLUETE));
+    }
+    objekte.sort((a, b) => (a.netz < b.netz ? -1 : a.netz > b.netz ? 1 : 0));   // gleiche Modelle hintereinander
+
+    // 100 Figuren: 6 auf dem Weg, 14 gleich in Sichtweite, der Rest überall auf der Insel
     const sp = { x: new Float32Array(SPIELER), z: new Float32Array(SPIELER), vx: new Float32Array(SPIELER), vz: new Float32Array(SPIELER),
-      m: Array.from({ length: SPIELER }, () => new Float32Array(16)) };
+      ph: new Float32Array(SPIELER), dreh: new Float32Array(SPIELER), m: [], f1: [], f2: [], netz: [] };
     for (let i = 0; i < SPIELER; i++) {
-      sp.x[i] = (r() * 2 - 1) * (WELT - 10); sp.z[i] = (r() * 2 - 1) * (WELT - 10);
-      sp.vx[i] = (r() * 2 - 1) * 6; sp.vz[i] = (r() * 2 - 1) * 6;
+      sp.m.push(new Float32Array(16));
+      sp.f1.push(new Float32Array(ANZUG[i % 8]));
+      sp.f2.push(new Float32Array(ANZUG[(i * 3 + 1) % 8]));
+      sp.netz.push('figur' + Math.floor(i * 3 / SPIELER));
+      sp.ph[i] = r() * 6.28;
+      if (i < TRUPP.length) continue;
+      let x, z;
+      do {
+        if (i < TRUPP.length + 14) [x, z] = ausPfad(START + 0.15 + r() * 0.6, (r() < 0.6 ? 1 : -1) * (8 + r() * 22));
+        else { const a = r() * 2 * Math.PI, d = Math.sqrt(r()) * INSEL * 0.95; x = Math.cos(a) * d; z = Math.sin(a) * d; }
+      } while (hoeheBei(x, z) < 1 || pfadAbstand(x, z) < 6);
+      const a = r() * 2 * Math.PI, tempo = 2.5 + r() * 3.5;
+      sp.x[i] = x; sp.z[i] = z; sp.vx[i] = Math.cos(a) * tempo; sp.vz[i] = Math.sin(a) * tempo;
     }
+
+    // Puffer: Modelle der Stufe, Instanzen (je 8 Zahlen: Ort, Drehung, Größe, Farbe), Framebuffer
+    const netze = {};
+    for (const [name, nz] of Object.entries(baueModelle(st.lod))) netze[name] = { b: puffer(gl, gl.ARRAY_BUFFER, new Float32Array(nz.d)), n: nz.d.length / 12 };
+    const instanz = d => { const f = d instanceof Float32Array ? d : new Float32Array(d); return { b: puffer(gl, gl.ARRAY_BUFFER, f), d: f, n: f.length / 8 }; };
+    const inst = { tanne: instanz(baeume.tanne), laub0: instanz(baeume.laub0), laub1: instanz(baeume.laub1), palme: instanz(baeume.palme),
+      gras: instanz(gras.subarray(0, nGras * 8)), laubkarte: instanz(laub) };
+    let dreiecke = idx.length / 3 + SPIELER * netze.figur0.n / 3;
+    for (const o of objekte) dreiecke += netze[o.netz].n / 3;
+    for (const [name, i] of Object.entries(inst)) dreiecke += i.n * netze[name].n / 3;
+
     const B = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
     const fb = Math.max(1, Math.round(B * st.aufl / 100)), fh = Math.max(1, Math.round(H * st.aufl / 100));
+    const bw = Math.max(1, fb >> 1), bh = Math.max(1, fh >> 1);
+    const sm = st.schatten ? Math.min(st.schatten, gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) : 0;
+    const szene = fbo(gl, fb, fh, st.ao ? 3 : 2);
     return {
       vbo: puffer(gl, gl.ARRAY_BUFFER, v), ibo: puffer(gl, gl.ELEMENT_ARRAY_BUFFER, idx), indizes: idx.length,
-      modelle, farben, sp,
-      szene: fbo(gl, fb, fh, true),
-      post: st.nach >= 2 ? fbo(gl, fb, fh, false) : null,
-      schatten: st.schatten ? fbo(gl, st.schatten, st.schatten, true, gl.NEAREST) : null,
+      netze, inst, objekte, lampen, haeuser, sp, dreiecke: Math.round(dreiecke),
+      szene,
+      ao: st.ao && szene.tiefeTex ? fbo(gl, fb, fh, 0) : null,
+      bloomA: st.nach ? fbo(gl, bw, bh, 0) : null,
+      bloomB: st.nach ? fbo(gl, bw, bh, 0) : null,
+      schatten: sm ? fbo(gl, sm, sm, 1, gl.NEAREST) : null,
     };
   }
 
   function loescheStufe(gl, s) {
     gl.deleteBuffer(s.vbo); gl.deleteBuffer(s.ibo);
-    loescheFbo(gl, s.szene); loescheFbo(gl, s.post); loescheFbo(gl, s.schatten);
+    for (const n of Object.values(s.netze)) gl.deleteBuffer(n.b);
+    for (const i of Object.values(s.inst)) gl.deleteBuffer(i.b);
+    for (const f of [s.szene, s.ao, s.bloomA, s.bloomB, s.schatten]) loescheFbo(gl, f);
   }
 
-  /** 100 Spieler laufen herum und weichen einander aus (wie die Spiel-Logik einer Runde). */
-  function bewegeSpieler(sp, dt) {
-    for (let i = 0; i < SPIELER; i++) {
+  /** 100 Figuren: die auf dem Weg laufen mit, die anderen laufen herum, weichen einander, dem Meer, Häusern und der Kamera aus. */
+  function bewegeSpieler(s, dt, w, kx, kz) {
+    const sp = s.sp, n = TRUPP.length;
+    for (let i = 0; i < n; i++) {
+      const wi = w + TRUPP[i][0], [px, pz] = pfad(wi), [qx, qz] = pfad(wi + 0.01);
+      const l = Math.hypot(qx - px, qz - pz), tx = (qx - px) / l, tz = (qz - pz) / l;
+      sp.x[i] = px - tz * TRUPP[i][1]; sp.z[i] = pz + tx * TRUPP[i][1];
+      sp.dreh[i] = Math.atan2(tx, tz);
+      sp.ph[i] += dt * TEMPO * 1.7;
+    }
+    for (let i = n; i < SPIELER; i++) {
       let ax = 0, az = 0;
       for (let j = 0; j < SPIELER; j++) {
         if (i === j) continue;
         const dx = sp.x[i] - sp.x[j], dz = sp.z[i] - sp.z[j], d2 = dx * dx + dz * dz;
         if (d2 < 9 && d2 > 0.0001) { ax += dx / d2; az += dz / d2; }
       }
+      const cx = sp.x[i] - kx, cz = sp.z[i] - kz, c2 = cx * cx + cz * cz;
+      if (c2 < 64) { ax += cx / Math.max(c2, 0.5) * 8; az += cz / Math.max(c2, 0.5) * 8; }
       sp.vx[i] += ax * dt * 5; sp.vz[i] += az * dt * 5;
-      const v = Math.hypot(sp.vx[i], sp.vz[i]);
-      if (v > 8) { sp.vx[i] *= 8 / v; sp.vz[i] *= 8 / v; }
-      sp.x[i] += sp.vx[i] * dt; sp.z[i] += sp.vz[i] * dt;
-      if (sp.x[i] < -WELT + 5 || sp.x[i] > WELT - 5) sp.vx[i] = -sp.vx[i];
-      if (sp.z[i] < -WELT + 5 || sp.z[i] > WELT - 5) sp.vz[i] = -sp.vz[i];
-      M.modell(sp.m[i], sp.x[i], hoeheBei(sp.x[i], sp.z[i]), sp.z[i], 0, 0.8, 1.8, 0.8);
+      let v = Math.hypot(sp.vx[i], sp.vz[i]);
+      if (v > 6.5) { sp.vx[i] *= 6.5 / v; sp.vz[i] *= 6.5 / v; v = 6.5; }
+      const nx = sp.x[i] + sp.vx[i] * dt, nz = sp.z[i] + sp.vz[i] * dt;
+      if (hoeheBei(nx, nz) < 0.6) {                    // nicht ins Meer: zurück Richtung Inselmitte
+        const l = Math.hypot(sp.x[i], sp.z[i]) || 1, t = Math.max(v, 2);
+        sp.vx[i] = -sp.x[i] / l * t; sp.vz[i] = -sp.z[i] / l * t;
+      } else if (s.haeuser.has(Math.floor(nx / 2) * 1000 + Math.floor(nz / 2))) {
+        sp.vx[i] = -sp.vx[i]; sp.vz[i] = -sp.vz[i];   // nicht durch Wände
+      } else {
+        sp.x[i] = nx; sp.z[i] = nz;
+      }
+      sp.dreh[i] = Math.atan2(sp.vx[i], sp.vz[i]);
+      sp.ph[i] += dt * v * 1.7;
+    }
+    for (let i = 0; i < SPIELER; i++) {
+      M.modell(sp.m[i], sp.x[i], hoeheBei(sp.x[i], sp.z[i]) + Math.abs(Math.sin(sp.ph[i])) * 0.12, sp.z[i], sp.dreh[i], 0.92, 0.92, 0.92);
     }
   }
 
   function bindeGelaende(gl, s) {
     gl.bindBuffer(gl.ARRAY_BUFFER, s.vbo);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibo);
-    gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
   }
 
-  function bindeWuerfel(gl, g) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, g.wuerfel);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+  function bindeNetz(gl, b, farbig) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 48, 0);
+    if (farbig) {
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 48, 12);
+      gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 48, 24);
+    }
+    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 48, 40);
   }
 
-  /** Ein Bild: Schattenkarte → Szene in 3D-Auflösung → Nachbearbeitung auf den Bildschirm. */
-  function zeichneBild(gl, g, s, st, t, dt) {
-    bewegeSpieler(s.sp, dt);
+  /** Jedes Objekt ein eigener Draw-Call – wie in einem Spiel ohne Zusammenfassen. */
+  function zeichneObjekte(gl, g, s, u, farbig) {
+    let netz = null, anzahl = 0;
+    for (const o of s.objekte) {
+      if (o.netz !== netz) { netz = o.netz; bindeNetz(gl, s.netze[netz].b, farbig); anzahl = s.netze[netz].n; }
+      gl.uniformMatrix4fv(u.uModel, false, o.m);
+      if (farbig) { gl.uniform3fv(u.uFarbe, o.f1); gl.uniform3fv(u.uFarbe2, o.f2); }
+      gl.drawArrays(gl.TRIANGLES, 0, anzahl);
+    }
+  }
+
+  function zeichneFiguren(gl, g, s, u, farbig) {
+    const sp = s.sp;
+    let netz = null, anzahl = 0;
+    for (let i = 0; i < SPIELER; i++) {
+      if (sp.netz[i] !== netz) { netz = sp.netz[i]; bindeNetz(gl, s.netze[netz].b, farbig); anzahl = s.netze[netz].n; }
+      gl.uniformMatrix4fv(u.uModel, false, sp.m[i]);
+      gl.uniform2f(u.uLauf, sp.ph[i], 0.75);
+      if (farbig) { gl.uniform3fv(u.uFarbe, sp.f1[i]); gl.uniform3fv(u.uFarbe2, sp.f2[i]); }
+      gl.drawArrays(gl.TRIANGLES, 0, anzahl);
+    }
+    gl.uniform2f(u.uLauf, 0, 0);
+  }
+
+  /** Bäume, Gras und Laub: viele gleiche Modelle mit einem Draw-Call je Art (ohne die Erweiterung: einzeln, höchstens 3000). */
+  function zeichneInstanzen(gl, g, s, u, namen, farbig) {
+    gl.uniform1f(u.uInstanz, 1);
+    for (const name of namen) {
+      const i = s.inst[name], m = s.netze[name];
+      if (!i.n) continue;
+      bindeNetz(gl, m.b, farbig);
+      if (g.inst) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, i.b);
+        gl.enableVertexAttribArray(4); gl.enableVertexAttribArray(5);
+        gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, 0);
+        gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 16);
+        g.inst.vertexAttribDivisorANGLE(4, 1); g.inst.vertexAttribDivisorANGLE(5, 1);
+        g.inst.drawArraysInstancedANGLE(gl.TRIANGLES, 0, m.n, i.n);
+        g.inst.vertexAttribDivisorANGLE(4, 0); g.inst.vertexAttribDivisorANGLE(5, 0);
+        gl.disableVertexAttribArray(4); gl.disableVertexAttribArray(5);
+      } else {
+        const d = i.d;
+        for (let k = 0, n = Math.min(i.n, 3000); k < n; k++) {
+          gl.vertexAttrib4f(4, d[k * 8], d[k * 8 + 1], d[k * 8 + 2], d[k * 8 + 3]);
+          gl.vertexAttrib4f(5, d[k * 8 + 4], d[k * 8 + 5], d[k * 8 + 6], d[k * 8 + 7]);
+          gl.drawArrays(gl.TRIANGLES, 0, m.n);
+        }
+      }
+    }
+    gl.uniform1f(u.uInstanz, 0);
+  }
+
+  /** Ein Bild: Schattenkarte → Szene in 3D-Auflösung (Gelände, Objekte, Figuren, Himmel, Meer) → Nachbearbeitung. */
+  function zeichneBild(gl, g, s, st, t, dt, faktor = 1) {
     const B = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
-    const a = t * 0.08, cx = 70 * Math.cos(a), cz = 70 * Math.sin(a);
-    const lx = 70 * Math.cos(a + 0.25), lz = 70 * Math.sin(a + 0.25);
-    g.kamera[0] = cx; g.kamera[1] = hoeheBei(cx, cz) + 9; g.kamera[2] = cz;
-    M.blick(g.view, cx, g.kamera[1], cz, lx, hoeheBei(lx, lz) + 6, lz);
-    M.perspektive(g.proj, 65 * Math.PI / 180, B / H, 0.5, 300);
+    // Kamera schräg hinter der Figur, die auf dem freien Weg läuft
+    const w = START + TEMPO * t / PFAD_MITTE;
+    const [hx, hz] = pfad(w), [kx, kz] = pfad(w - 7 / PFAD_MITTE), [zx, zz] = pfad(w + 16 / PFAD_MITTE);
+    const hy = hoeheBei(hx, hz), ky = Math.max(hoeheBei(kx, kz) + 2.4, hy + 3.6);
+    bewegeSpieler(s, dt, w, kx, kz);
+    g.kamera[0] = kx; g.kamera[1] = ky; g.kamera[2] = kz;
+    M.blick(g.view, kx, ky, kz, zx, hy + 2.6 + (hoeheBei(zx, zz) - hy) * 0.5, zz);
+    const asp = B / H, fov = klemme(2 * Math.atan(Math.tan(31 * Math.PI / 180) / asp), 55 * Math.PI / 180, 85 * Math.PI / 180);
+    M.perspektive(g.proj, fov, asp, 0.4, 2000);
     M.mal(g.vp, g.proj, g.view);
-    for (let i = 0; i < 8; i++) {
-      g.lichtPos[i * 3] = cx + 20 * Math.cos(t * 0.7 + i);
-      g.lichtPos[i * 3 + 1] = g.kamera[1] - 3 + 3 * Math.sin(t + i);
-      g.lichtPos[i * 3 + 2] = cz + 20 * Math.sin(t * 0.7 + i);
+
+    // Punktlichter: die nächsten Laternen und Lagerfeuer (Feuer flackern)
+    const nah = s.lampen.map((l, i) => [(l.x - hx) ** 2 + (l.z - hz) ** 2, i]).sort((a, b) => a[0] - b[0]);
+    g.licht.fill(0);
+    for (let i = 0; i < Math.min(st.lichter, 16, nah.length); i++) {
+      const l = s.lampen[nah[i][1]];
+      g.licht.set([l.x, l.y, l.z, l.feuer ? 3.2 * (0.82 + 0.18 * Math.sin(t * 11 + i) * Math.sin(t * 6.7 + i * 2)) : 2.6], i * 4);
     }
 
-    // 1) Schattenkarte aus Sicht der Sonne
+    // 1) Schattenkarte aus Sicht der Sonne – ein Ausschnitt vor der Kamera, auf Texel gerastert (sonst flimmern die Kanten)
+    let texel = 0;
     if (s.schatten) {
+      const halb = st.schatten >= 2048 ? 56 : 44;
+      texel = 2 * halb / s.schatten.w;
+      const px = hx + (zx - hx) * 1.2, pz = hz + (zz - hz) * 1.2, py = hoeheBei(px, pz);
+      const a = Math.round((px * LICHT_S[0] + py * LICHT_S[1] + pz * LICHT_S[2]) / texel) * texel;
+      const b = Math.round((px * LICHT_U[0] + py * LICHT_U[1] + pz * LICHT_U[2]) / texel) * texel;
+      const c = -(px * SONNE[0] + py * SONNE[1] + pz * SONNE[2]);
+      const fx = LICHT_S[0] * a + LICHT_U[0] * b - SONNE[0] * c, fy = LICHT_S[1] * a + LICHT_U[1] * b - SONNE[1] * c,
+        fz = LICHT_S[2] * a + LICHT_U[2] * b - SONNE[2] * c;
+      M.blick(g.lichtView, fx + SONNE[0] * 160, fy + SONNE[1] * 160, fz + SONNE[2] * 160, fx, fy, fz);
+      M.ortho(g.lichtProj, -halb, halb, -halb, halb, 20, 320);
+      M.mal(g.lichtVp, g.lichtProj, g.lichtView);
+
+      const u = g.tiefe.u;
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, s.schatten.fb);
       gl.viewport(0, 0, s.schatten.w, s.schatten.h);
       gl.clearColor(1, 1, 1, 1);
+      gl.depthMask(true);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LESS);
+      gl.disable(gl.BLEND);
       gl.useProgram(g.tiefe.p);
-      gl.disableVertexAttribArray(1);
+      gl.uniformMatrix4fv(u.uLichtVp, false, g.lichtVp);
+      gl.uniform2f(u.uLauf, 0, 0);
+      gl.enableVertexAttribArray(0);
+      gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
+      gl.vertexAttrib2f(3, -1, -1);
       bindeGelaende(gl, s);
-      gl.uniformMatrix4fv(g.tiefe.u.uMvp, false, g.lichtVp);
+      gl.uniformMatrix4fv(u.uModel, false, g.einheit);
       gl.drawElements(gl.TRIANGLES, s.indizes, gl.UNSIGNED_SHORT, 0);
-      bindeWuerfel(gl, g);
-      for (const m of s.modelle) {
-        gl.uniformMatrix4fv(g.tiefe.u.uMvp, false, M.mal(g.mvp, g.lichtVp, m));
-        gl.drawArrays(gl.TRIANGLES, 0, 36);
-      }
-      for (const m of s.sp.m) {
-        gl.uniformMatrix4fv(g.tiefe.u.uMvp, false, M.mal(g.mvp, g.lichtVp, m));
-        gl.drawArrays(gl.TRIANGLES, 0, 36);
-      }
+      gl.enableVertexAttribArray(3);
+      zeichneObjekte(gl, g, s, u, false);
+      zeichneFiguren(gl, g, s, u, false);
+      zeichneInstanzen(gl, g, s, u, ['tanne', 'laub0', 'laub1', 'palme'], false);
     }
 
-    // 2) Szene in der 3D-Auflösung der Stufe
-    const u = g.szene.u;
+    // 2) Szene in der 3D-Auflösung der Stufe – für die Reserve-Messung mehrmals hintereinander (faktor)
+    const u = g.szene.u, hu = g.himmel.u, wu = g.wasser.u, V = g.view, tn = Math.tan(fov / 2);
+    for (let wdh = 0; wdh < faktor; wdh++) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.szene.fb);
     gl.viewport(0, 0, s.szene.w, s.szene.h);
-    gl.clearColor(HIMMEL[0], HIMMEL[1], HIMMEL[2], 1);
+    gl.clearColor(0.8, 0.9, 0.99, 1);
+    gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.BLEND);
     gl.useProgram(g.szene.p);
-    gl.uniformMatrix4fv(u.uLichtMvp, false, g.lichtVp);
+    gl.uniformMatrix4fv(u.uVp, false, g.vp);
+    gl.uniformMatrix4fv(u.uLichtVp, false, g.lichtVp);
+    gl.uniform1f(u.uVersatz, texel * 1.5);
     gl.uniform3fv(u.uKamera, g.kamera);
-    gl.uniform3f(u.uSonne, SONNE[0], SONNE[1], SONNE[2]);
-    gl.uniform3f(u.uHimmel, HIMMEL[0], HIMMEL[1], HIMMEL[2]);
     gl.uniform1i(u.uLichter, st.lichter);
-    gl.uniform3fv(u.uLichtPos, g.lichtPos);
-    gl.uniform3fv(u.uLichtFarbe, g.lichtFarbe);
+    gl.uniform4fv(u.uLicht, g.licht);
     gl.uniform1f(u.uSchattenAn, s.schatten ? 1 : 0);
-    gl.uniform1f(u.uSchattenTaps, st.schatten >= 1024 ? 4 : 1);
+    gl.uniform1f(u.uSchattenTaps, st.taps || 1);
+    gl.uniform1f(u.uSchattenTexel, s.schatten ? 1.25 / s.schatten.w : 0);
+    gl.uniform1f(u.uDetail, st.detail);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, s.schatten ? s.schatten.tex : g.leer);
     gl.uniform1i(u.uSchatten, 1);
-    const zeichne = (m, f) => {
-      gl.uniformMatrix4fv(u.uMvp, false, M.mal(g.mvp, g.vp, m));
-      gl.uniformMatrix4fv(u.uModel, false, m);
-      gl.uniform3f(u.uFarbe, f[0], f[1], f[2]);
-    };
+    // Gelände
+    gl.uniform1f(u.uArt, 1);
+    gl.uniform2f(u.uLauf, 0, 0);
+    gl.uniformMatrix4fv(u.uModel, false, g.einheit);
+    gl.enableVertexAttribArray(0);
+    gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
+    gl.vertexAttrib4f(2, 1, 1, 1, 0);
+    gl.vertexAttrib2f(3, -1, -1);
     bindeGelaende(gl, s);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-    zeichne(g.einheit, [0.36, 0.56, 0.30]);
     gl.drawElements(gl.TRIANGLES, s.indizes, gl.UNSIGNED_SHORT, 0);
-    bindeWuerfel(gl, g);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-    for (let i = 0; i < s.modelle.length; i++) {
-      zeichne(s.modelle[i], s.farben[i]);
-      gl.drawArrays(gl.TRIANGLES, 0, 36);
-    }
-    for (let i = 0; i < SPIELER; i++) {
-      zeichne(s.sp.m[i], i % 2 ? [0.95, 0.55, 0.20] : [0.25, 0.50, 0.95]);
-      gl.drawArrays(gl.TRIANGLES, 0, 36);
+    // Häuser, Türme, Pflanzen, Laternen, Figuren
+    gl.uniform1f(u.uArt, 0);
+    gl.enableVertexAttribArray(2); gl.enableVertexAttribArray(3);
+    zeichneObjekte(gl, g, s, u, true);
+    zeichneFiguren(gl, g, s, u, true);
+    zeichneInstanzen(gl, g, s, u, ['tanne', 'laub0', 'laub1', 'palme'], true);
+    gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
+    // Himmel – nur wo noch nichts gezeichnet ist
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(false);
+    gl.useProgram(g.himmel.p);
+    gl.uniform3f(hu.uVorne, -V[2], -V[6], -V[10]);
+    gl.uniform3f(hu.uRechts, V[0], V[4], V[8]);
+    gl.uniform3f(hu.uOben, V[1], V[5], V[9]);
+    gl.uniform2f(hu.uTan, tn * asp, tn);
+    gl.uniform1f(hu.uZeit, t);
+    gl.uniform1f(hu.uDetail, st.detail);
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.quad);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // Gras und Laub: durchsichtige Karten, wiegen im Wind – viel Überzeichnen wie in einem Spiel
+    gl.depthFunc(gl.LESS);
+    gl.depthMask(true);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(g.szene.p);
+    gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2); gl.enableVertexAttribArray(3);
+    gl.uniform2f(u.uLauf, t, 0);
+    gl.uniform1f(u.uArt, 2);
+    gl.uniform1f(u.uWind, 1);
+    zeichneInstanzen(gl, g, s, u, ['gras'], true);
+    gl.uniform1f(u.uArt, 3);
+    gl.uniform1f(u.uWind, 0.35);
+    zeichneInstanzen(gl, g, s, u, ['laubkarte'], true);
+    gl.uniform1f(u.uArt, 0);
+    gl.uniform1f(u.uWind, 0);
+    gl.uniform2f(u.uLauf, 0, 0);
+    gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
+    gl.depthMask(false);
+    // Meer (durchsichtig über dem flachen Sand)
+    gl.useProgram(g.wasser.p);
+    gl.uniformMatrix4fv(wu.uVp, false, g.vp);
+    gl.uniformMatrix4fv(wu.uModel, false, M.modell(g.meerM, kx, 0, kz, 0, 1500, 1, 1500));
+    gl.uniform3fv(wu.uKamera, g.kamera);
+    gl.uniform1f(wu.uZeit, t);
+    gl.uniform1f(wu.uDetail, st.detail);
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.meer);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
     }
 
     // 3) Nachbearbeitung und auf den Bildschirm
-    const pu = g.post.u;
     gl.disable(gl.DEPTH_TEST);
-    gl.useProgram(g.post.p);
-    gl.disableVertexAttribArray(1);
     gl.bindBuffer(gl.ARRAY_BUFFER, g.quad);
-    gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
     gl.activeTexture(gl.TEXTURE0);
-    gl.uniform1i(pu.uBild, 0);
-    if (s.post) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, s.post.fb);
-      gl.viewport(0, 0, s.post.w, s.post.h);
+    let bloom = g.leer, staerke = 0;
+    if (s.bloomA) {
+      const a = s.bloomA, b = s.bloomB;
+      gl.useProgram(g.hell.p);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb);
+      gl.viewport(0, 0, a.w, a.h);
       gl.bindTexture(gl.TEXTURE_2D, s.szene.tex);
-      gl.uniform2f(pu.uSchritt, 1.5 / s.szene.w, 0);
-      gl.uniform1f(pu.uTaps, 4);
-      gl.uniform1f(pu.uVignette, 0);
+      gl.uniform1i(g.hell.u.uBild, 0);
+      gl.uniform2f(g.hell.u.uPixel, 1 / s.szene.w, 1 / s.szene.h);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, B, H);
-      gl.bindTexture(gl.TEXTURE_2D, s.post.tex);
-      gl.uniform2f(pu.uSchritt, 0, 1.5 / s.szene.h);
-      gl.uniform1f(pu.uTaps, 4);
-      gl.uniform1f(pu.uVignette, 0.7);
-    } else {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, B, H);
-      gl.bindTexture(gl.TEXTURE_2D, s.szene.tex);
-      gl.uniform2f(pu.uSchritt, 1.5 / s.szene.w, 0);
-      gl.uniform1f(pu.uTaps, st.nach === 1 ? 2 : 0);
-      gl.uniform1f(pu.uVignette, st.nach === 1 ? 0.6 : 0);
+      gl.useProgram(g.blur.p);
+      gl.uniform1i(g.blur.u.uBild, 0);
+      for (let i = 0; i < (st.nach >= 3 ? 2 : 1); i++) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
+        gl.bindTexture(gl.TEXTURE_2D, a.tex);
+        gl.uniform2f(g.blur.u.uSchritt, (1 + i) / a.w, 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb);
+        gl.bindTexture(gl.TEXTURE_2D, b.tex);
+        gl.uniform2f(g.blur.u.uSchritt, 0, (1 + i) / a.h);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      bloom = a.tex;
+      staerke = st.nach >= 3 ? 0.8 : 0.5;
     }
+    // Umgebungsverdeckung (SSAO) aus dem Tiefenpuffer der Szene
+    if (s.ao) {
+      gl.useProgram(g.ao.p);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.ao.fb);
+      gl.viewport(0, 0, s.ao.w, s.ao.h);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, s.szene.tiefeTex);
+      gl.uniform1i(g.ao.u.uTiefe, 0);
+      gl.uniform2f(g.ao.u.uPixel, 1 / s.szene.w, 1 / s.szene.h);
+      gl.uniform1f(g.ao.u.uProben, st.ao);
+      gl.uniform2f(g.ao.u.uTan, tn * asp, tn);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    const eu = g.ende.u;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, B, H);
+    gl.useProgram(g.ende.p);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, bloom);
+    gl.uniform1i(eu.uBloom, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, s.ao ? s.ao.tex : g.weiss);
+    gl.uniform1i(eu.uAoBild, 2);
+    gl.uniform1f(eu.uAo, s.ao ? 0.85 : 0);
+    gl.uniform1f(eu.uKorrektur, st.nach >= 2 ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, s.szene.tex);
+    gl.uniform1i(eu.uBild, 0);
+    gl.uniform2f(eu.uPixel, 1 / s.szene.w, 1 / s.szene.h);
+    gl.uniform1f(eu.uFxaa, st.nach >= 2 ? 1 : 0);
+    gl.uniform1f(eu.uBloomStaerke, staerke);
+    gl.uniform1f(eu.uVignette, st.nach ? 0.32 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  /** Eine Stufe laufen lassen: erst aufwärmen, dann FPS und Ruckler (Bilder > 25 ms) zählen. */
-  function laufeStufe(gl, g, s, st, nr, abbruch) {
+  /** Eine Stufe laufen lassen: aufwärmen, dann messen. o.faktor = Szene mehrmals je Bild (Reserve-Messung). */
+  function laufeStufe(gl, g, s, st, o, abbruch) {
+    const aufw = o.aufwaermen || AUFWAERMEN, dauer = o.messdauer || MESSDAUER, faktor = o.faktor || 1;
     return new Promise(fertig => {
-      let start = 0, letzte = 0, messStart = 0, n = 0, ruck = 0, fensterStart = 0, fensterN = 0, fpsJetzt = 0, anzeige = 0, fertigGemeldet = false;
+      let start = 0, letzte = 0, messStart = 0, n = 0, ruck = 0, fensterStart = 0, fensterN = 0, fpsJetzt = 0, anzeige = 0;
+      let dcSumme = 0, dcBilder = 0, fertigGemeldet = false;
       const ende = w => { if (fertigGemeldet) return; fertigGemeldet = true; clearInterval(wache); fertig(w); };
       // Läuft der Tab im Hintergrund, kommen keine Bilder mehr – darum zusätzlich ein Wächter.
       const wache = setInterval(() => { if (abbruch()) ende(null); }, 200);
@@ -866,22 +1753,25 @@ void main() {
         if (abbruch()) { ende(null); return; }
         if (!start) { start = t; letzte = t; fensterStart = t; }
         const dt = Math.min(0.1, (t - letzte) / 1000);
-        if (t - start >= AUFWAERMEN) {
+        if (t - start >= aufw) {
           if (!messStart) messStart = t;
           else { n++; if (t - letzte > 25) ruck++; }
         }
         letzte = t;
         fensterN++;
         if (t - fensterStart >= 500) { fpsJetzt = Math.round(fensterN * 1000 / (t - fensterStart)); fensterN = 0; fensterStart = t; }
-        zeichneBild(gl, g, s, st, (t - start) / 1000, dt);
+        g.dc = 0;
+        zeichneBild(gl, g, s, st, (t - start) / 1000, dt, faktor);
+        dcSumme += g.dc; dcBilder++;
         if (t - anzeige > 250) {
           anzeige = t;
-          $('fps-info').textContent = st.name + ' · Stufe ' + (nr + 1) + ' von 4 · ' + (fpsJetzt ? fpsJetzt + ' FPS' : 'startet …')
-            + (messStart ? '' : ' (aufwärmen)');
-          $('fps-fortschritt').style.width = Math.min(100, (nr + Math.min(1, (t - start) / (AUFWAERMEN + MESSDAUER))) / 4 * 100) + '%';
+          $('fps-info').textContent = o.text + ' · ' + (fpsJetzt ? fpsJetzt + ' FPS' : 'startet …') + (messStart ? '' : ' (aufwärmen)');
+          $('fps-fortschritt').style.width = Math.min(100, o.fortschritt(Math.min(1, (t - start) / (aufw + dauer))) * 100) + '%';
         }
-        if (messStart && t - messStart >= MESSDAUER && n > 0) {
-          ende({ fps: Math.round(n * 1000 / (t - messStart) * 10) / 10, ruckler: Math.round(ruck * 100 / n) });
+        if (messStart && t - messStart >= dauer && n > 0) {
+          const fps = n * 1000 / (t - messStart);
+          ende({ fps: fps < 1 ? Math.round(fps * 100) / 100 : Math.round(fps * 10) / 10, ruckler: Math.round(ruck * 100 / n),
+            drawCalls: Math.round(dcSumme / dcBilder), dreiecke: s.dreiecke * faktor });
           return;
         }
         requestAnimationFrame(bild);
@@ -890,7 +1780,44 @@ void main() {
     });
   }
 
+  /** Bildwiederholrate des Bildschirms in Chrome (Median der Abstände, ca. 1 s) → 60, 90, 120 … */
+  function messeBildschirm() {
+    return new Promise(fertig => {
+      const abst = [];
+      let letzte = 0, start = 0;
+      const bild = t => {
+        if (letzte) abst.push(t - letzte);
+        if (!start) start = t;
+        letzte = t;
+        if (t - start < 1000) { requestAnimationFrame(bild); return; }
+        abst.sort((a, b) => a - b);
+        const hz = abst.length ? 1000 / abst[abst.length >> 1] : 60;
+        fertig([30, 48, 60, 72, 90, 120, 144, 165].reduce((a, b) => Math.abs(b - hz) < Math.abs(a - hz) ? b : a));
+      };
+      requestAnimationFrame(bild);
+    });
+  }
+
+  /** Vollbild quer wie ein Spiel – wenn der Browser es erlaubt (sonst bleibt die Bühne über die ganze Seite). */
+  async function vollbild(an) {
+    try {
+      if (an) {
+        const el = $('fps-buehne');
+        if (el.requestFullscreen && !document.fullscreenElement) {
+          await Promise.race([el.requestFullscreen({ navigationUI: 'hide' }), pause(1500)]);
+        }
+        if (document.fullscreenElement && screen.orientation && screen.orientation.lock) {
+          await Promise.race([screen.orientation.lock('landscape'), pause(1500)]);
+        }
+      } else {
+        if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+        if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
+      }
+    } catch { /* nicht erlaubt – dann eben ohne */ }
+  }
+
   const fpsKlasse = f => f >= 55 ? 'gut' : f >= 28 ? 'gelb' : 'rot';
+  const amLimit = (fps, hz) => fps >= Math.min(hz, 240) * 0.92;
 
   function fpsRat(d, vorher) {
     const ids = FPS_STUFEN.map(s => s.id);
@@ -899,9 +1826,18 @@ void main() {
     const hoechste = grenze => ids.slice().reverse().find(id => fps(id) >= grenze);
     const tiefer = id => ids[Math.max(0, ids.indexOf(id) - 1)];
     const saetze = [];
+    const weg = d.werte.find(w => w.zuSchwer);
+    if (weg) saetze.push('Ab ' + name(weg.stufe) + ' war es dem Grafikchip zu viel – er hat aufgegeben (zählt als 0 FPS).');
     const s60 = hoechste(55), s30 = hoechste(28), s90 = hoechste(85);
-    if (s60) {
-      saetze.push(name(s60) + ' schafft hier noch rund 60 FPS. In Fortnite also ungefähr ' + name(s60)
+    const r = d.hz && d.reserve && d.reserve.stufe === s60 ? d.reserve : null;
+    const alle = d.hz && ids.every(id => amLimit(fps(id), d.hz));
+    if (alle) saetze.push('Alle vier Stufen laufen am Limit deines Bildschirms (' + d.hz + ' Hz) – der Grafikchip ist stark.');
+    if (s60 && r && r.faktor >= 2) {
+      saetze.push(name(s60) + ' schafft hier rund 60 FPS und hat noch Reserve: Auch mit ' + r.faktor + '-facher Last kamen noch '
+        + d.hz + ' FPS. In Fortnite also ' + name(s60) + ' – das bleibt auch flüssig, wenn das Handy warm wird.');
+    } else if (s60) {
+      const knapp = r ? ' (aber knapp: mit doppelter Last nur noch ' + Math.round(r.fpsDoppelt) + ' FPS)' : '';
+      saetze.push(name(s60) + ' schafft hier noch rund 60 FPS' + knapp + '. In Fortnite also ungefähr ' + name(s60)
         + (s60 !== 'niedrig'
           ? ' – oder zur Sicherheit eine Stufe tiefer (' + name(tiefer(s60)) + '), dann bleiben die FPS auch stabil, wenn das Handy warm wird.'
           : '. Mehr ist nicht drin – die 3D-Auflösung etwas runter (z. B. 75 %) hilft zusätzlich.'));
@@ -936,7 +1872,7 @@ void main() {
       const tr = document.createElement('tr');
       const zelle = (text, klasse) => { const td = document.createElement('td'); td.textContent = text; if (klasse) td.className = klasse; tr.append(td); };
       zelle(st.name);
-      zelle(String(Math.round(w.fps)), 'zahl s-' + fpsKlasse(w.fps));
+      zelle(w.zuSchwer ? 'zu schwer' : w.fps < 1 ? w.fps.toLocaleString('de-DE') : String(Math.round(w.fps)), 'zahl s-' + fpsKlasse(w.fps));
       zelle(w.ruckler + ' %', 'zahl');
       if (vor.size) zelle(vor.has(st.id) ? String(Math.round(vor.get(st.id).fps)) : '–', 'zahl');
       tb.append(tr);
@@ -944,9 +1880,16 @@ void main() {
     const rat = $('fps-rat');
     rat.textContent = '';
     for (const satz of fpsRat(d, vorher)) { const p = document.createElement('p'); p.textContent = satz; rat.append(p); }
-    $('fps-zeit').textContent = 'Gemessen: ' + uhrzeit(d.t) + (vor.size ? ' · „vorher“ = Test von ' + uhrzeit(vorher.t) : '');
+    const echtes = d.werte.find(w => w.stufe === 'episch') || {};
+    $('fps-zeit').textContent = 'Gemessen: ' + uhrzeit(d.t) + (d.hz ? ' · Bildschirm ' + d.hz + ' Hz' : '')
+      + (d.aufl ? ' · ' + d.aufl + ' Pixel' : '')
+      + (echtes.dreiecke ? ' · Episch: ' + (echtes.dreiecke >= 1e6
+        ? (echtes.dreiecke / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Mio.'
+        : Math.round(echtes.dreiecke / 1000).toLocaleString('de-DE') + ' Tsd.') + ' Dreiecke, '
+        + echtes.drawCalls + ' Draw-Calls pro Bild' : '')
+      + (vor.size ? ' · „vorher“ = Test von ' + uhrzeit(vorher.t) : '');
     $('fps-ergebnis').classList.remove('versteckt');
-    $('fps-start').textContent = 'FPS-Test nochmal (ca. 30 Sekunden)';
+    $('fps-start').textContent = 'FPS-Test nochmal (ca. 40 Sekunden)';
   }
 
   function fpsMeldung(text) {
@@ -969,32 +1912,67 @@ void main() {
     document.body.classList.add('buehne-offen');
     $('fps-info').textContent = 'FPS-Test startet …';
     $('fps-fortschritt').style.width = '0%';
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
-    canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr));
-    canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    await vollbild(true);
+    await pause(400);                                 // Drehen und Vollbild abwarten
+    // Volle Auflösung des Bildschirms (wie ein Spiel); die 3D-Auflösung der Stufe gilt davon
+    // Dreht sich das Handy erst später ins Querformat, passt sich die Zeichenfläche vor der nächsten Stufe an.
+    const passeAn = () => {
+      const dpr = Math.min(4, window.devicePixelRatio || 1);
+      const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    };
+    passeAn();
 
     let abbruch = '', gl = null, g = null, s = null;
     const weg = () => { if (document.hidden) abbruch = 'Test abgebrochen – bitte in Chrome bleiben, bis er fertig ist.'; };
-    const verloren = e => { e.preventDefault(); abbruch = abbruch || 'Der Grafikchip hat den Test abgebrochen. Bitte nochmal versuchen.'; };
+    // Wird eine Stufe dem Grafikchip zu viel, gibt er auf (WebGL-Kontext verloren). Was schon gemessen ist, bleibt.
+    const VERLOREN = 'Der Grafikchip hat den Test abgebrochen. Bitte nochmal versuchen.';
+    const verloren = e => { e.preventDefault(); abbruch = abbruch || VERLOREN; };
     const stopp = () => { abbruch = 'Test abgebrochen.'; };
     document.addEventListener('visibilitychange', weg);
     canvas.addEventListener('webglcontextlost', verloren);
     $('fps-stopp').addEventListener('click', stopp);
     const werte = [];
+    let hz = 60, reserve = null;
     try {
       gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
       if (!gl) throw new Error('kein WebGL');
+      $('fps-info').textContent = 'Bildschirm wird gemessen …';
+      hz = await messeBildschirm();
       g = baueGemeinsam(gl);
+      // Etwa 1/5 der Zeit ist für die Reserve-Messung vorgesehen
+      const anteil = x => x * 0.8;
       for (let i = 0; i < FPS_STUFEN.length && !abbruch; i++) {
         const st = FPS_STUFEN[i];
         $('fps-info').textContent = st.name + ' · Stufe ' + (i + 1) + ' von 4 · lädt …';
         await pause(50);
         if (abbruch) break;
+        passeAn();
         s = baueStufe(gl, st);
-        const w = await laufeStufe(gl, g, s, st, i, () => abbruch);
+        const w = await laufeStufe(gl, g, s, st, {
+          text: st.name + ' · Stufe ' + (i + 1) + ' von 4', fortschritt: x => anteil((i + x) / 4) }, () => abbruch);
         loescheStufe(gl, s);
         s = null;
-        if (w) werte.push({ stufe: st.id, fps: w.fps, ruckler: w.ruckler });
+        if (w) werte.push({ stufe: st.id, fps: w.fps, ruckler: w.ruckler, drawCalls: w.drawCalls, dreiecke: w.dreiecke });
+      }
+      // Reserve: die höchste Stufe, die am Limit des Bildschirms läuft, mit 2-, 3-, 4-facher Last
+      const oben = werte.length === FPS_STUFEN.length
+        ? FPS_STUFEN.slice().reverse().find(st => amLimit(werte.find(w => w.stufe === st.id).fps, hz)) : null;
+      if (oben && !abbruch) {
+        passeAn();
+        s = baueStufe(gl, oben);
+        reserve = { stufe: oben.id, faktor: 1, fpsDoppelt: 0 };
+        for (const [k, f] of [2, 3, 4, 6].entries()) {
+          const w = await laufeStufe(gl, g, s, oben, {
+            faktor: f, aufwaermen: 700, messdauer: 1800, text: oben.name + ' · Reserve-Test mit ' + f + '-facher Last',
+            fortschritt: x => 0.8 + 0.2 * (k + x) / 4 }, () => abbruch);
+          if (!w) break;
+          if (f === 2) reserve.fpsDoppelt = w.fps;
+          if (!amLimit(w.fps, hz)) break;
+          reserve.faktor = f;
+        }
+        loescheStufe(gl, s);
+        s = null;
       }
     } catch (e) {
       if (!abbruch) {
@@ -1012,6 +1990,7 @@ void main() {
         const ext = gl && gl.getExtension('WEBGL_lose_context');
         if (ext && !gl.isContextLost()) ext.loseContext();
       } catch { /* aufräumen darf nie stören */ }
+      await vollbild(false);
       document.removeEventListener('visibilitychange', weg);
       canvas.removeEventListener('webglcontextlost', verloren);
       $('fps-stopp').removeEventListener('click', stopp);
@@ -1020,13 +1999,17 @@ void main() {
       knopf.disabled = false;
       fpsLaeuft = false;
     }
+    if (abbruch === VERLOREN && werte.length >= 1) {
+      for (const st of FPS_STUFEN.slice(werte.length)) werte.push({ stufe: st.id, fps: 0, ruckler: 100, zuSchwer: true });
+      abbruch = '';
+    }
     if (abbruch || werte.length < FPS_STUFEN.length) {
       fpsMeldung(abbruch || 'Der Test wurde nicht fertig. Bitte nochmal versuchen.');
       return;
     }
     const vorher = lies('fpsTest', null);
     if (vorher) schreib('fpsTestVorher', vorher);
-    const neu = { t: Date.now(), werte };
+    const neu = { t: Date.now(), werte, hz, reserve, aufl: canvas.width + '×' + canvas.height };
     schreib('fpsTest', neu);
     zeigeFps(neu, vorher);
     $('t-fps').scrollIntoView({ block: 'start' });
