@@ -439,6 +439,16 @@ def fps_zwischen(a, b):
             "grob": b["grobeRuckler"] - a["grobeRuckler"], "p95": p95, "bilder": n}
 
 
+def spiel_protokoll(paket, a, b):
+    """Warum ließen sich die FPS nicht messen? Stand der Attrappe und was Android über sie protokolliert hat."""
+    print(f"----- Spiel {paket}: stats vorher bilder={a and a.get('bilder')}, nachher bilder={b and b.get('bilder')}, "
+          f"PID jetzt {pid(paket) or '–'}, vorne {vorne()}", flush=True)
+    t = adb("logcat", "-d", "-v", "time", "-b", "main,system,crash", check=False, timeout=120)
+    zeilen = [z for z in t.splitlines() if paket in z and re.search(r"ANR|[Kk]ill|died|crash|FATAL|Force|Start proc|not responding", z)]
+    print("\n".join(zeilen[-30:]) or "(nichts im Protokoll)")
+    print("----- Ende Spiel-Protokoll -----", flush=True)
+
+
 def fps_text(f):
     if not f:
         return "–"
@@ -883,6 +893,7 @@ def setze_temp(grad):
 
 def test_leistung():
     b = Bericht("Nova Leistung – Langzeit-Test im Emulator")
+    adb("logcat", "-G", "16M", check=False)     # großer Puffer: was mit dem Spiel passiert, soll ganz drin bleiben
     adb("logcat", "-c", check=False)
     wach_halten()
     installiere("leistung.apk", "-g")
@@ -989,8 +1000,8 @@ def test_leistung():
             s_vorher = s
             b.tabelle.append([round((time.time() - t0) / 60, 1), f"{grad:.1f}", "mittel" if status_jetzt else "keine",
                               STUFEN[st] if st >= 0 else "–", n, f"{fz['fps']:.1f}" if fz else "–", f"{m / 1024:.1f}"])
-            print(f"[{(time.time() - t0) / 60:5.1f} min] {grad:.1f} °C status={status_jetzt} pille={st} notiz={n!r} pss={m}",
-                  flush=True)
+            print(f"[{(time.time() - t0) / 60:5.1f} min] {grad:.1f} °C status={status_jetzt} pille={st} notiz={n!r} pss={m} "
+                  f"spiel-bilder={s.get('bilder') if s else '?'} spiel-pid={pid(FORTNITE) or '–'} vorne={vorne()}", flush=True)
             if st == 3:
                 bild_speichern("leistung-3-pille-heiss")
         warte(10)
@@ -1004,6 +1015,8 @@ def test_leistung():
     mit, _ = miss_fps(FORTNITE, 45, foto_alle=foto_alle / 2)
     b.notiz(f"Spiel mit Hitze-Anzeige, 45 s gemessen wie vorher ohne: {fps_text(mit)}")
     vergleiche_fps(b, "Hitze-Anzeige", ohne, mit, cpu)
+    if not lang or not mit:
+        spiel_protokoll(FORTNITE, s_start, s_ende)
     sh("cmd thermalservice reset")
     setze_temp(36)
     warte(5)
