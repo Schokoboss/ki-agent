@@ -14,7 +14,8 @@ denen „Apps aus unbekannten Quellen“ gesperrt ist. Webseiten dürfen keine T
 **Rechenleistung**: einmal kalt messen (= 100 %), nach einer Runde Fortnite nochmal – sinkt der Wert, bremst das Handy
 wegen Hitze. Dazu: Bildschirm-Hz (60/90/120), Akku/Laden, Checkliste mit „So geht's“ und Xbox Cloud Gaming.
 **FPS-Test (wie Fortnite):** eine bunte 3D-Insel (WebGL, eigene Szene: Meer, Strand, Berg, Dörfer, Wald, Gras,
-100 laufende Figuren) läuft im Vollbild quer in voller Bildschirmauflösung nacheinander auf Niedrig, Mittel, Hoch und
+100 Spieler im Gefecht: Schüsse mit Leuchtspur und Mündungsfeuer, Treffer, Raketen, Explosionen mit Feuer, Rauch und
+Lichtblitz, Holzwände als Deckung, Springen, Umfallen, neu Landen – je Stufe mehr Effekte) läuft im Vollbild quer in voller Bildschirmauflösung nacheinander auf Niedrig, Mittel, Hoch und
 Episch (ca. 40 s). Die Last steigt wie in einem Spiel – von ca. 70 Tsd. Dreiecken, 260 Draw-Calls und 1 Licht (Niedrig,
 50 % Auflösung) bis 1,8 Mio. Dreiecken, 3.400 Draw-Calls, 16 Lichtern, weichen Schatten, Umgebungsverdeckung (SSAO),
 Bloom und dichtem Gras (Episch). Vorher misst der Test die Hz des Bildschirms; schafft eine Stufe das Limit, misst er

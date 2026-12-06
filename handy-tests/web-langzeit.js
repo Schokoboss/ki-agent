@@ -64,7 +64,7 @@ async function fpsTest(seite) {
 const fpsZeilen = seite => seite.$$eval('#fps-tabelle tr', z => z.length);
 
 /** Langzeit-Test der Seite (?testdauer=… macht ihn kurz) starten; optional nach `beendenNach` ms selbst beenden. */
-async function langzeitTest(seite, stufe, beendenNach = 0) {
+async function langzeitTest(seite, stufe, beendenNach = 0, bild = '') {
   const t = Date.now();
   await seite.click(`label[for="ls-${stufe}"]`);
   await seite.click('#lang-start');
@@ -79,6 +79,10 @@ async function langzeitTest(seite, stufe, beendenNach = 0) {
       return f && /\d/.test(f.textContent) && v && /Anfang \d/.test(v.textContent)
         ? f.textContent + ' FPS · ' + v.textContent + ' · ' + document.getElementById('ll-rest').textContent : false;
     }, null, { timeout: 120000, polling: 500 }).then(h => h.jsonValue()).catch(() => '');
+    if (bild) {   // Bild vom Gefecht: kurz warten, bis Schüsse und Rauch zu sehen sind
+      await seite.waitForTimeout(4000);
+      await seite.screenshot({ path: bild }).catch(() => {});
+    }
   }
   await seite.waitForFunction(() => !document.body.classList.contains('buehne-offen') && !document.getElementById('lang-start').disabled,
     null, { timeout: 300000, polling: 500 });
@@ -95,6 +99,7 @@ async function langzeitTest(seite, stufe, beendenNach = 0) {
       streifen: document.querySelectorAll('#lang-diagramm rect[class^="st-"]').length,
       liste: document.querySelectorAll('#lang-liste li').length,
       gespeichert: JSON.parse(localStorage.getItem('langzeit') || 'null'),
+      gefecht: window.novaGefecht ? window.novaGefecht() : null,
       dauer,
     };
   }, Date.now() - t).then(r => Object.assign(r, { live }));
@@ -192,7 +197,7 @@ async function langzeitTest(seite, stufe, beendenNach = 0) {
   } else {
     try {
       await seite.goto(ziel + (ziel.includes('?') ? '&' : '?') + 'testdauer=40', { waitUntil: 'load' });
-      const l = await langzeitTest(seite, 'niedrig');
+      const l = await langzeitTest(seite, 'niedrig', 0, path.join(OUT, 'web-gefecht.png'));
       const g = l.gespeichert || {};
       const punkte = (l.linie.match(/[ML]/g) || []).length;
       pruefe(!l.meldung && l.sichtbar && g.dauerSek === 40 && !g.abgebrochen && l.kacheln.length === 6 && punkte >= 4 && l.rat.length >= 2
@@ -201,6 +206,11 @@ async function langzeitTest(seite, stufe, beendenNach = 0) {
         l.meldung || `${g.dauerSek} s gemessen in ${(l.dauer / 1000).toFixed(0)} s · „${l.urteil}“ · ${l.kacheln.join(' | ')} · `
           + `${punkte} Punkte im Verlauf · ${l.empfehlung.join(' / ')}`);
       pruefe(!!l.live, 'Während des Langzeit-Tests: Live-Anzeige mit FPS, Vergleich zum Anfang und Restzeit', l.live || 'nichts angezeigt');
+      const k = l.gefecht || {};
+      pruefe(k.schuesse > 50 && k.treffer > 5 && k.waende >= 1 && k.raketen >= 1 && k.explosionen >= 1 && k.meisteTeile > 100,
+        'Auf der Insel wird gekämpft: Schüsse, Treffer, Holzwände, Raketen und Explosionen',
+        l.gefecht ? `${k.schuesse} Schüsse · ${k.treffer} Treffer · ${k.aus} ausgeschieden · ${k.waende} Wände · ${k.raketen} Raketen · `
+          + `${k.explosionen} Explosionen · ${k.landungen} gelandet · bis zu ${k.meisteTeile} Effekt-Teile` : 'keine Gefechtsdaten');
       notizen.push(`Langzeit-Test (40 s, Niedrig, Software-Grafik): ${(l.rat[0] || '').slice(0, 140)}`);
       const karte = await seite.$('section[aria-labelledby="t-lang"]');
       if (karte) await karte.screenshot({ path: path.join(OUT, 'web-langzeit.png') });

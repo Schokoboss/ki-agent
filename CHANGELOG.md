@@ -2,6 +2,18 @@
 
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
+## 06.12.2026
+- **Web: auf der Test-Insel wird jetzt gekämpft** – die Figuren zielen (Arme mit Waffe hoch), schießen in Salven mit
+  Leuchtspur, Mündungsfeuer, Rauch und fliegenden Hülsen; Treffer blitzen am Ziel, daneben spritzen Erde oder
+  Holzsplitter. Wer beschossen wird, baut manchmal eine Holzwand als Deckung, die unter Beschuss zerbricht. Dazu kommen
+  Raketen mit Rauchspur und Explosionen mit Feuerball, dunklem Rauch, Funken, Erdbrocken, Lichtblitz und wackelnder
+  Kamera. Figuren springen, fallen um, verschwinden mit Funkeln und landen mit Lichtstrahl neu. Wie viel los ist, hängt
+  an der Stufe (Niedrig: 3 Duelle, bis 1.500 Effekt-Teile · Episch: 16 Duelle, bis 14.000 Teile, 6 Lichtblitze). Alle
+  Effekte zusammen sind ein einziger Draw-Call, und das Gefecht läuft nach der Uhr: Ein langsames Handy bekommt genauso
+  viele Schüsse wie ein schnelles. Ergebnisse von vorher (ohne Gefechte) werden nicht mehr als „Handy bremst“ verglichen.
+  Behoben: Fiel die Leistung gleich am Anfang, stand „Nach 0 Sekunden sinken die FPS“. Der automatische Web-Test prüft,
+  dass wirklich geschossen, getroffen, gebaut und gesprengt wird, und speichert ein Bild vom Gefecht.
+
 ## 05.12.2026
 - **Web: Langzeit-Test ausgebaut** – während des Tests zeigt die Bühne jetzt groß die FPS, wie viel weniger als am
   Anfang (mit grün/gelb/rot), die Restzeit, den Akku und einen Mini-Verlauf. Im Ergebnis steht oben ein klares Urteil
