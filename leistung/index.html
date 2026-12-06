@@ -201,8 +201,8 @@
   <!-- FPS-Test (wie Fortnite) -->
   <section class="karte" aria-labelledby="t-fps">
     <h2 id="t-fps">FPS-Test (wie Fortnite)</h2>
-    <p class="leise">Eine 3D-Insel wie in einem Battle Royale – Meer, Strand, Berg, Dörfer, Wald, Gras, 100 Spieler, Lichter,
-      Schatten – nacheinander auf den vier Grafik-Stufen <b>Niedrig, Mittel, Hoch, Episch</b>, im Vollbild. Dauert ca. 40 Sekunden.
+    <p class="leise">Eine 3D-Insel wie in einem Battle Royale – Meer, Strand, Berg, Dörfer, Wald, Gras, 100 Spieler im Gefecht
+      (Schüsse mit Leuchtspur, Explosionen mit Feuer und Rauch, Holzwände als Deckung), Lichter, Schatten – nacheinander auf den vier Grafik-Stufen <b>Niedrig, Mittel, Hoch, Episch</b>, im Vollbild. Dauert ca. 40 Sekunden.
       Das ist <b>nicht Fortnite selbst</b>: Der Test zeigt, wie stark der Grafikchip ist und welche Stufe er flüssig schafft.</p>
     <div id="fps-ergebnis" class="versteckt">
       <table class="tabelle">
@@ -576,6 +576,8 @@
   // ---------------------------------------------------------------- FPS-Test (wie Fortnite)
   // Eine bunte Insel wie in einem Battle Royale – eigene Szene, kein Nachbau eines Spiels: Meer bis zum Horizont, Strand,
   // Wiesen, ein Berg, Dörfer mit Häusern und Türmen, Wald, 100 laufende Figuren; hinter einer davon fliegt die Kamera.
+  // Vor der Kamera wird gekämpft: Schüsse mit Leuchtspur und Mündungsfeuer, Treffer, Raketen, Explosionen mit Feuer, Rauch
+  // und Splittern, Holzwände als Deckung, Springen, Umfallen und neu Landen (siehe „Gefecht“ unten).
   // Die Last ist wie in einem Spiel: jedes Objekt ein eigener Draw-Call, Punktlichter pro Bildpunkt, Schattenkarte,
   // Nachbearbeitung, alles in einstellbarer 3D-Auflösung – auf vier Stufen wie in Fortnite:
   //   gelaende = Gitterpunkte je Seite · objekte = Häuser, Türme, Büsche, Felsen, Blumen, Laternen (je ein Draw-Call)
@@ -589,6 +591,15 @@
     { id: 'hoch', name: 'Hoch', gelaende: 200, objekte: 900, baeume: 800, lod: 2, gras: 60000, laub: 8, lichter: 8, schatten: 2048, taps: 9, nach: 2, ao: 0, detail: 3, aufl: 100 },
     { id: 'episch', name: 'Episch', gelaende: 250, objekte: 1600, baeume: 1500, lod: 3, gras: 120000, laub: 16, lichter: 16, schatten: 2048, taps: 16, nach: 3, ao: 16, detail: 4, aufl: 100 },
   ];
+  // Gefecht je Stufe – wie „Effekte“ in Fortnite: Duelle gleichzeitig, höchstens so viele Effekt-Teilchen, Raketen pro Minute,
+  // wie viele Mündungsblitze und Explosionen echte Punktlichter sind, höchstens so viele Holzwände, Menge je Effekt.
+  const GEFECHT = {
+    niedrig: { duelle: 3, partikel: 1500, raketen: 3, blitze: 0, waende: 4, menge: 0.45 },
+    mittel: { duelle: 6, partikel: 4000, raketen: 6, blitze: 2, waende: 8, menge: 0.7 },
+    hoch: { duelle: 10, partikel: 8000, raketen: 10, blitze: 4, waende: 14, menge: 1 },
+    episch: { duelle: 16, partikel: 14000, raketen: 16, blitze: 6, waende: 20, menge: 1.4 },
+  };
+  const SZENE_VERSION = 2;   // 2 = mit Gefechten. Ältere Ergebnisse (leichtere Szene) werden nicht damit verglichen.
   const AUFWAERMEN = 1500, MESSDAUER = 5500;     // ms je Stufe
   const WELT = 140, INSEL = 100, SPIELER = 100, LAMPEN = 18, NAH = 0.4, FERN = 2000;
   const zufall = s => () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
@@ -671,11 +682,14 @@ vec3 ton(vec3 c) {
 }
 `;
   // Arme und Beine der Figuren schwingen beim Laufen (uv.y = -2 … -5 markiert Bein/Arm, uv.x = Höhe des Gelenks).
-  const ANIM = `uniform vec2 uLauf;
+  // uZiel: 0 = Arme schwingen, 1 = beide Arme mit der Waffe nach vorn im Anschlag, über 1 = Rückstoß beim Schuss.
+  const ANIM = `uniform vec2 uLauf; uniform float uZiel;
 float winkel(vec2 uv) {
   if (uv.y > -1.5) return 0.0;
   float id = -uv.y - 2.0;
-  return sin(uLauf.x) * uLauf.y * (mod(id, 2.0) < 0.5 ? 1.0 : -1.0) * (id > 1.5 ? -0.8 : 1.0);
+  float schwing = sin(uLauf.x) * uLauf.y * (mod(id, 2.0) < 0.5 ? 1.0 : -1.0) * (id > 1.5 ? -0.8 : 1.0);
+  if (id < 1.5) return schwing;
+  return mix(schwing, -1.5 - 0.35 * max(uZiel - 1.0, 0.0), min(uZiel, 1.0));
 }
 vec3 dreheX(vec3 p, float a, float py) {
   float c = cos(a), s = sin(a), y = p.y - py;
@@ -941,6 +955,48 @@ void main() {
   c *= 1.0 - uVignette * dot(q, q) * 1.5;
   gl_FragColor = vec4(c, 1.0);
 }`;
+  // Effekte des Gefechts als Rechtecke zur Kamera (auf dem Handy-Prozessor ausgerichtet). Eine Mischung für alle Arten:
+  // Glut, Leuchtspur, Blitz und Feuer werden addiert (Alpha 0), Rauch, Staub und Splitter decken ab (vormultipliertes Alpha).
+  const EFFEKT_VS = `uniform mat4 uVp; attribute vec3 aPos; attribute vec2 aUv; attribute vec4 aFarbe; attribute vec3 aArt;
+varying vec3 vWelt; varying vec2 vUv; varying vec4 vFarbe; varying vec3 vArt;
+void main() { vWelt = aPos; vUv = aUv; vFarbe = aFarbe; vArt = aArt; gl_Position = uVp * vec4(aPos, 1.0); }`;
+  const EFFEKT_FS = KOPF + GLSL + `uniform vec3 uKamera;
+varying vec3 vWelt; varying vec2 vUv; varying vec4 vFarbe; varying vec3 vArt;
+void main() {
+  float art = vArt.x, p = vArt.y, seed = vArt.z, r = length(vUv);
+  vec3 c; float a = 0.0;
+  if (art < 0.5) {                        // Glut: Funken, Leuchten (heller Kern)
+    float k = clamp(1.0 - r, 0.0, 1.0); k *= k;
+    c = vFarbe.rgb * (k + k * k * 2.0) * vFarbe.a;
+  } else if (art < 1.5) {                 // Rauch und Staub: weiche, zerfranste Wolke, oben heller (Sonne)
+    float n = rausch(vUv * 1.6 + seed * 17.0 + p * 0.8) * 0.6 + rausch(vUv * 3.7 - seed * 9.0) * 0.4;
+    float k = smoothstep(1.0, 0.25, r + (n - 0.5) * 0.7) * vFarbe.a;
+    c = vFarbe.rgb * (0.72 + 0.2 * vUv.y) * (0.85 + 0.3 * n) * k;
+    a = k;
+  } else if (art < 2.5) {                 // Leuchtspur: heller Kern, der Schweif verblasst
+    float q = 1.0 - abs(vUv.y), k = q * q * q * smoothstep(-1.0, 0.7, vUv.x);
+    c = (vFarbe.rgb * 1.3 + vec3(0.9) * q * q * q * q) * k * vFarbe.a;
+  } else if (art < 3.5) {                 // Feuerball: weiß-gelb → orange → dunkler Qualm
+    float n = fbm(vUv * 1.4 + seed * 13.0 + vec2(0.0, -p * 1.5), 3.0);
+    float k = smoothstep(1.0, 0.35, r + (n - 0.5) * 0.9);
+    vec3 f = mix(vec3(1.0, 0.95, 0.75), vec3(1.0, 0.5, 0.12), smoothstep(0.05, 0.45, p + (0.5 - n) * 0.3));
+    f = mix(f, vec3(0.34, 0.3, 0.27), smoothstep(0.55, 0.95, p));
+    float glut = 1.0 - smoothstep(0.5, 0.9, p);
+    c = f * k * vFarbe.a * (0.55 + 0.6 * glut * (0.6 + 0.8 * n));
+    a = k * vFarbe.a * (0.35 + 0.5 * (1.0 - glut));
+  } else if (art < 4.5) {                 // Mündungsblitz: Stern mit hellem Kern
+    float stern = max(0.0, 1.0 - min(abs(vUv.x), abs(vUv.y)) * 7.0) * max(0.0, 1.0 - r);
+    float k = clamp(1.0 - r * 1.6, 0.0, 1.0);
+    c = vFarbe.rgb * (stern + k * k * 1.5) * vFarbe.a;
+  } else {                                // Splitter: Holz, Erde, Hülsen
+    float k = step(max(abs(vUv.x), abs(vUv.y)), 0.75) * vFarbe.a;
+    c = vFarbe.rgb * (0.8 + 0.3 * vUv.y) * k;
+    a = k;
+  }
+  float d = length(uKamera - vWelt);
+  c = mix(c, himmel(normalize(vec3(vWelt.x - uKamera.x, 0.02, vWelt.z - uKamera.z))) * a, nebel(d));
+  gl_FragColor = vec4(c, a);
+}`;
 
   // 4×4-Matrizen (spaltenweise wie in OpenGL)
   const M = {
@@ -972,6 +1028,15 @@ void main() {
       o[4] = sy; o[5] = uy; o[6] = -fy; o[7] = 0;
       o[8] = sz; o[9] = uz; o[10] = -fz; o[11] = 0;
       o[12] = -(sx * ex + sy * ey + sz * ez); o[13] = -(ux * ex + uy * ey + uz * ez); o[14] = fx * ex + fy * ey + fz * ez; o[15] = 1;
+      return o;
+    },
+    /** Verschieben · um Y drehen · um X kippen (Figur fällt um) · gleichmäßig skalieren */
+    modellKipp(o, x, y, z, dreh, kipp, sk) {
+      const c = Math.cos(dreh), s = Math.sin(dreh), ck = Math.cos(kipp), sn = Math.sin(kipp);
+      o[0] = c * sk; o[1] = 0; o[2] = -s * sk; o[3] = 0;
+      o[4] = s * sn * sk; o[5] = ck * sk; o[6] = c * sn * sk; o[7] = 0;
+      o[8] = s * ck * sk; o[9] = -sn * sk; o[10] = c * ck * sk; o[11] = 0;
+      o[12] = x; o[13] = y; o[14] = z; o[15] = 1;
       return o;
     },
     /** Verschieben · um Y drehen · skalieren */
@@ -1304,6 +1369,13 @@ void main() {
         quader(n, s > 0 ? 0.36 : -0.52, 0.78, -0.09, s > 0 ? 0.52 : -0.36, 1.3, 0.09, F1);
         kugel(n, s * 0.44, 0.72, 0, 0.11, 0.11, 0.11, 3, 5, h);
       }
+      // Waffe in der Hand von Arm 2 (schwingt mit ihm): im Anschlag zeigt der Lauf nach vorn, das Visier nach oben
+      n.uv = [1.25, -4];
+      const metall = fest(0.2, 0.21, 0.25);
+      quader(n, 0.39, 0.45, 0.10, 0.49, 1.05, 0.26, metall);
+      quader(n, 0.42, 0.02, 0.15, 0.46, 0.45, 0.21, metall);
+      quader(n, 0.41, 0.62, 0.26, 0.47, 0.86, 0.33, F2);
+      quader(n, 0.40, 0.30, 0.12, 0.48, 0.40, 0.24, fest(0.36, 0.26, 0.18));
       n.uv = null;
       saeule(n, 0, 0.62, 0, 0.36, 0.33, 0.72, 8, F1, { dreh: Math.PI / 8 });
       kugel(n, 0, 1.72, 0, 0.42, 0.4, 0.4, 6, 9, h);
@@ -1313,6 +1385,20 @@ void main() {
       quader(n, -0.25, 0.8, -0.5, 0.25, 1.3, -0.28, F2);
       netze['figur' + v] = n;
     });
+    // Holzwand als Deckung (3,6 m breit, 3,2 m hoch): Rahmen, Bretter, Querstrebe – wächst beim Bauen aus dem Boden
+    {
+      const n = new Netz(), rahmen = fest(0.5, 0.34, 0.2);
+      quader(n, -1.8, 0, -0.13, 1.8, 0.22, 0.13, rahmen); quader(n, -1.8, 2.98, -0.13, 1.8, 3.2, 0.13, rahmen);
+      quader(n, -1.8, 0, -0.13, -1.58, 3.2, 0.13, rahmen); quader(n, 1.58, 0, -0.13, 1.8, 3.2, 0.13, rahmen);
+      for (let k = 0; k < 5; k++) {
+        quader(n, -1.58, 0.22 + k * 0.552, -0.08, 1.58, 0.22 + (k + 1) * 0.552 - 0.04, 0.08, k % 2 ? fest(0.68, 0.48, 0.28) : fest(0.62, 0.43, 0.25));
+      }
+      const a = Math.atan2(2.76, 3.16), c = Math.cos(a), sn = Math.sin(a);
+      n.t = p => [p[0] * c - (p[1] - 1.6) * sn, 1.6 + p[0] * sn + (p[1] - 1.6) * c, p[2]];
+      quader(n, -2.05, 1.5, 0.08, 2.05, 1.7, 0.17, rahmen);
+      n.t = null;
+      netze.wand = n;
+    }
     return netze;
   }
 
@@ -1328,6 +1414,7 @@ void main() {
       blur: programm(gl, POST_VS, BLUR_FS, ['aPos']),
       ao: programm(gl, POST_VS, AO_FS, ['aPos']),
       ende: programm(gl, POST_VS, ENDE_FS, ['aPos']),
+      effekt: programm(gl, EFFEKT_VS, EFFEKT_FS, ['aPos', 'aUv', 'aFarbe', 'aArt']),
       inst: gl.getExtension('ANGLE_instanced_arrays'),
       quad: puffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])),
       meer: puffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1])),
@@ -1355,7 +1442,7 @@ void main() {
   }
 
   function loescheGemeinsam(gl, g) {
-    for (const p of [g.szene, g.tiefe, g.himmel, g.wasser, g.hell, g.blur, g.ao, g.ende]) gl.deleteProgram(p.p);
+    for (const p of [g.szene, g.tiefe, g.himmel, g.wasser, g.hell, g.blur, g.ao, g.ende, g.effekt]) gl.deleteProgram(p.p);
     gl.deleteBuffer(g.quad); gl.deleteBuffer(g.meer); gl.deleteTexture(g.leer); gl.deleteTexture(g.weiss);
   }
 
@@ -1526,7 +1613,7 @@ void main() {
 
     // 100 Figuren: 6 auf dem Weg, 14 gleich in Sichtweite, der Rest überall auf der Insel
     const sp = { x: new Float32Array(SPIELER), z: new Float32Array(SPIELER), vx: new Float32Array(SPIELER), vz: new Float32Array(SPIELER),
-      ph: new Float32Array(SPIELER), dreh: new Float32Array(SPIELER), m: [], f1: [], f2: [], netz: [] };
+      y: new Float32Array(SPIELER), ph: new Float32Array(SPIELER), dreh: new Float32Array(SPIELER), m: [], f1: [], f2: [], netz: [] };
     for (let i = 0; i < SPIELER; i++) {
       sp.m.push(new Float32Array(16));
       sp.f1.push(new Float32Array(ANZUG[i % 8]));
@@ -1560,7 +1647,7 @@ void main() {
     const szene = fbo(gl, fb, fh, st.ao ? 3 : 2);
     return {
       vbo: puffer(gl, gl.ARRAY_BUFFER, v), ibo: puffer(gl, gl.ELEMENT_ARRAY_BUFFER, idx), indizes: idx.length,
-      netze, inst, objekte, lampen, haeuser, sp, dreiecke: Math.round(dreiecke),
+      netze, inst, objekte, lampen, haeuser, sp, dreiecke: Math.round(dreiecke), kampf: baueGefecht(gl, st),
       szene,
       ao: st.ao && szene.tiefeTex ? fbo(gl, fb, fh, 0) : null,
       bloomA: st.nach ? fbo(gl, bw, bh, 0) : null,
@@ -1574,19 +1661,32 @@ void main() {
     for (const n of Object.values(s.netze)) gl.deleteBuffer(n.b);
     for (const i of Object.values(s.inst)) gl.deleteBuffer(i.b);
     for (const f of [s.szene, s.ao, s.bloomA, s.bloomB, s.schatten]) loescheFbo(gl, f);
+    gl.deleteBuffer(s.kampf.vbo); gl.deleteBuffer(s.kampf.ibo);
   }
 
-  /** 100 Figuren: die auf dem Weg laufen mit, die anderen laufen herum, weichen einander, dem Meer, Häusern und der Kamera aus. */
-  function bewegeSpieler(s, dt, w, kx, kz) {
-    const sp = s.sp, n = TRUPP.length;
+  /** 100 Figuren: die auf dem Weg laufen mit, die anderen laufen herum, weichen einander, dem Meer, Häusern und der Kamera aus.
+   *  Im Gefecht schauen sie zum Gegner und weichen seitlich aus (hinter einer Holzwand nur wenig); sie springen und fallen um. */
+  function bewegeSpieler(s, dt, w, kx, kz, t) {
+    const sp = s.sp, kf = s.kampf, n = TRUPP.length;
     for (let i = 0; i < n; i++) {
       const wi = w + TRUPP[i][0], [px, pz] = pfad(wi), [qx, qz] = pfad(wi + 0.01);
       const l = Math.hypot(qx - px, qz - pz), tx = (qx - px) / l, tz = (qz - pz) / l;
       sp.x[i] = px - tz * TRUPP[i][1]; sp.z[i] = pz + tx * TRUPP[i][1];
-      sp.dreh[i] = Math.atan2(tx, tz);
+      const j = kf.ziel[i];
+      sp.dreh[i] = j >= 0 && kf.zielen[i] > 0.2 ? Math.atan2(sp.x[j] - sp.x[i], sp.z[j] - sp.z[i]) : Math.atan2(tx, tz);
       sp.ph[i] += dt * TEMPO * 1.7;
     }
     for (let i = n; i < SPIELER; i++) {
+      if (kf.fall[i] || kf.weg[i]) continue;
+      const j = kf.ziel[i];
+      let zx = 0, zz = 0;
+      if (j >= 0) {
+        zx = sp.x[j] - sp.x[i]; zz = sp.z[j] - sp.z[i];
+        const d = Math.hypot(zx, zz) || 1, wand = kf.deckung[i], quer = wand && wand.hp > 0 ? 0.5 : 2.6, nah = d < 9 ? -2 : d > 38 ? 2 : 0;
+        if (t >= kf.seiteBis[i]) { kf.seite[i] = -kf.seite[i]; kf.seiteBis[i] = t + 0.7 + kf.r() * 1.5; }
+        sp.vx[i] = -zz / d * kf.seite[i] * quer + zx / d * nah;
+        sp.vz[i] = zx / d * kf.seite[i] * quer + zz / d * nah;
+      }
       let ax = 0, az = 0;
       for (let j = 0; j < SPIELER; j++) {
         if (i === j) continue;
@@ -1607,11 +1707,14 @@ void main() {
       } else {
         sp.x[i] = nx; sp.z[i] = nz;
       }
-      sp.dreh[i] = Math.atan2(sp.vx[i], sp.vz[i]);
+      sp.dreh[i] = j >= 0 ? Math.atan2(zx, zz) : Math.atan2(sp.vx[i], sp.vz[i]);
       sp.ph[i] += dt * v * 1.7;
     }
     for (let i = 0; i < SPIELER; i++) {
-      M.modell(sp.m[i], sp.x[i], hoeheBei(sp.x[i], sp.z[i]) + Math.abs(Math.sin(sp.ph[i])) * 0.12, sp.z[i], sp.dreh[i], 0.92, 0.92, 0.92);
+      const y = hoeheBei(sp.x[i], sp.z[i]), fall = kf.fall[i], sprung = sprungH(kf, i, t);
+      sp.y[i] = y;
+      if (fall) M.modellKipp(sp.m[i], sp.x[i], y, sp.z[i], sp.dreh[i], -1.45 * Math.min(1, (t - fall) / 0.35), 0.92);
+      else M.modell(sp.m[i], sp.x[i], y + (sprung || Math.abs(Math.sin(sp.ph[i])) * 0.12), sp.z[i], sp.dreh[i], 0.92, 0.92, 0.92);
     }
   }
 
@@ -1643,16 +1746,41 @@ void main() {
   }
 
   function zeichneFiguren(gl, g, s, u, farbig) {
-    const sp = s.sp;
+    const sp = s.sp, kf = s.kampf, t = kf.t, hell = kf.farbe;
     let netz = null, anzahl = 0;
     for (let i = 0; i < SPIELER; i++) {
+      if (kf.weg[i]) continue;
       if (sp.netz[i] !== netz) { netz = sp.netz[i]; bindeNetz(gl, s.netze[netz].b, farbig); anzahl = s.netze[netz].n; }
       gl.uniformMatrix4fv(u.uModel, false, sp.m[i]);
-      gl.uniform2f(u.uLauf, sp.ph[i], 0.75);
-      if (farbig) { gl.uniform3fv(u.uFarbe, sp.f1[i]); gl.uniform3fv(u.uFarbe2, sp.f2[i]); }
+      const fall = kf.fall[i];
+      gl.uniform2f(u.uLauf, sp.ph[i], fall ? 0 : sprungH(kf, i, t) ? 0.2 : 0.75);
+      gl.uniform1f(u.uZiel, fall ? 0 : kf.zielen[i] + (t - kf.rueck[i] < 0.07 ? 0.3 : 0));
+      if (farbig) {
+        const f = sp.f1[i];
+        if (t - kf.treffer[i] < 0.12) {   // Treffer: kurz hell aufleuchten (Schild)
+          hell[0] = f[0] * 0.3 + 0.75; hell[1] = f[1] * 0.3 + 0.85; hell[2] = f[2] * 0.3 + 0.95;
+          gl.uniform3fv(u.uFarbe, hell);
+        } else gl.uniform3fv(u.uFarbe, f);
+        gl.uniform3fv(u.uFarbe2, sp.f2[i]);
+      }
       gl.drawArrays(gl.TRIANGLES, 0, anzahl);
     }
     gl.uniform2f(u.uLauf, 0, 0);
+    gl.uniform1f(u.uZiel, 0);
+  }
+
+  /** Holzwände: jede ein eigener Draw-Call; beim Bauen wachsen sie in 0,3 s aus dem Boden. */
+  function zeichneWaende(gl, g, s, u, farbig) {
+    const kf = s.kampf, nz = s.netze.wand;
+    let gebunden = false;
+    for (const w of kf.waende) {
+      const p = (kf.t - w.t0) / 0.3;
+      if (p <= 0) continue;
+      if (!gebunden) { bindeNetz(gl, nz.b, farbig); gebunden = true; }
+      const hoch = p >= 1 ? 1 : 1 - (1 - p) * (1 - p) * (1 - p);
+      gl.uniformMatrix4fv(u.uModel, false, M.modell(w.m, w.x, w.y, w.z, w.dreh, 1, Math.max(0.02, hoch), 1));
+      gl.drawArrays(gl.TRIANGLES, 0, nz.n);
+    }
   }
 
   /** Bäume, Gras und Laub: viele gleiche Modelle mit einem Draw-Call je Art (ohne die Erweiterung: einzeln, höchstens 3000). */
@@ -1683,6 +1811,480 @@ void main() {
     gl.uniform1f(u.uInstanz, 0);
   }
 
+  // ---- Gefecht: Schüsse mit Leuchtspur, Mündungsfeuer und Hülsen, Treffer-Funken, Raketen mit Rauchspur, Explosionen (Feuer,
+  // Rauch, Funken, Splitter, Lichtblitz, Wackeln), Holzwände als Deckung, Springen, Umfallen und neu Landen.
+  // Alles läuft nach der Uhr, nicht nach Bildern: Ein langsames Handy bekommt genauso viele Effekte wie ein schnelles.
+  const GLUT = 0, RAUCH = 1, SPUR = 2, FEUER = 3, BLITZ = 4, SPLITTER = 5;
+  const EXTRA = 64;   // Platz für Teile, die jedes Bild neu entstehen (Raketenköpfe)
+  // Waffen: Abstand der Schüsse (s), Schüsse je Salve, Pause danach (s), Streuung (m auf 20 m), Treffer-Chance, Schaden,
+  // Kugeln je Schuss (Schrot), Länge der Leuchtspur (m)
+  const WAFFEN = [
+    { takt: 0.11, salve: [3, 6], pause: [0.5, 1.3], streu: 1.0, chance: 0.4, schaden: 9, kugeln: 1, spur: 4.5 },
+    { takt: 0.07, salve: [6, 11], pause: [0.7, 1.5], streu: 1.5, chance: 0.3, schaden: 6, kugeln: 1, spur: 3.8 },
+    { takt: 0.85, salve: [1, 2], pause: [0.5, 0.9], streu: 2.4, chance: 0.45, schaden: 5, kugeln: 7, spur: 2.2 },
+  ];
+  const MUENDUNG = [0.44, 1.34, 1.24];   // Ende des Laufs im Anschlag (in Figur-Koordinaten)
+  const zw = (r, a, b) => a + r() * (b - a);
+  const richtung = (r, oben) => {
+    const u = r() * 2 - 1, a = r() * 2 * Math.PI, q = Math.sqrt(1 - u * u);
+    return [q * Math.cos(a), oben ? Math.abs(u) : u, q * Math.sin(a)];
+  };
+  const punktIn = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
+  const sprungH = (kf, i, t) => { const p = (t - kf.sprung[i]) / 0.7; return p > 0 && p < 1 ? 1.3 * Math.sin(Math.PI * p) : 0; };
+
+  function baueGefecht(gl, st) {
+    const k = GEFECHT[st.id] || GEFECHT.hoch, max = k.partikel, f = () => new Float32Array(max);
+    const P = { max, n: 0, x: f(), y: f(), z: f(), vx: f(), vy: f(), vz: f(), alter: f(), dauer: f(), g0: f(), g1: f(),
+      r: f(), g: f(), b: f(), a: f(), reib: f(), schwer: f(), seed: f(), len: f(), art: new Uint8Array(max) };
+    P.felder = [P.x, P.y, P.z, P.vx, P.vy, P.vz, P.alter, P.dauer, P.g0, P.g1, P.r, P.g, P.b, P.a, P.reib, P.schwer, P.seed, P.len, P.art];
+    const quads = max + EXTRA, idx = new Uint16Array(quads * 6);
+    for (let i = 0; i < quads; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+    const daten = new Float32Array(quads * 48);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, daten.byteLength, gl.DYNAMIC_DRAW);
+    const kf = { k, stufe: st.id, P, daten, vbo, ibo: puffer(gl, gl.ELEMENT_ARRAY_BUFFER, idx), anzahl: 0, farbe: new Float32Array(3),
+      ziel: new Int16Array(SPIELER), zielen: new Float32Array(SPIELER), schuss: new Float32Array(SPIELER), salve: new Uint8Array(SPIELER),
+      leben: new Float32Array(SPIELER), treffer: new Float32Array(SPIELER), fall: new Float32Array(SPIELER), weg: new Uint8Array(SPIELER),
+      sprung: new Float32Array(SPIELER), sprungNaechst: new Float32Array(SPIELER), rueck: new Float32Array(SPIELER),
+      seiteBis: new Float32Array(SPIELER), waffe: new Uint8Array(SPIELER), seite: new Int8Array(SPIELER), deckung: new Array(SPIELER) };
+    gefechtNeu(kf);
+    return kf;
+  }
+
+  /** Gefecht von vorn (auch wenn dieselbe Stufe für die Reserve-Messung noch einmal ab Sekunde 0 läuft). */
+  function gefechtNeu(kf) {
+    const r = kf.r = zufall(4711);
+    kf.P.n = 0; kf.t = 0; kf.seed = 0; kf.kx = 0; kf.kz = 0;
+    kf.ziel.fill(-1); kf.zielen.fill(0); kf.schuss.fill(0); kf.salve.fill(1); kf.leben.fill(100); kf.treffer.fill(-9);
+    kf.fall.fill(0); kf.weg.fill(0); kf.sprung.fill(-9); kf.sprungNaechst.fill(0); kf.rueck.fill(-9); kf.seiteBis.fill(0);
+    kf.deckung.fill(null);
+    for (let i = 0; i < SPIELER; i++) { kf.waffe[i] = Math.floor(r() * WAFFEN.length); kf.seite[i] = r() < 0.5 ? 1 : -1; }
+    kf.einschlaege = []; kf.raketen = []; kf.waende = []; kf.lichter = [];
+    kf.naechsteRakete = 1.5; kf.naechsteVerteilung = 0; kf.wackel = 0; kf.wackelBis = 0;
+    kf.zahl = { schuesse: 0, treffer: 0, raketen: 0, explosionen: 0, waende: 0, landungen: 0, aus: 0, meisteTeile: 0 };
+  }
+  let letztesGefecht = null;
+  // Für die automatischen Tests: Was ist im Gefecht bisher passiert?
+  window.novaGefecht = () => letztesGefecht && Object.assign({ teile: letztesGefecht.P.n, stufe: letztesGefecht.stufe }, letztesGefecht.zahl);
+
+  /** Ein Effekt-Teilchen. g0/g1 = Größe am Anfang/Ende, reib = Bremsen durch Luft (1/s), schwer = Schwerkraft (negativ = steigt). */
+  function teil(kf, art, x, y, z, vx, vy, vz, dauer, g0, g1, r, g, b, a, reib = 0, schwer = 0, len = 0) {
+    const P = kf.P;
+    if (P.n >= P.max) return;
+    const i = P.n++;
+    P.art[i] = art; P.x[i] = x; P.y[i] = y; P.z[i] = z; P.vx[i] = vx; P.vy[i] = vy; P.vz[i] = vz;
+    P.alter[i] = 0; P.dauer[i] = Math.max(0.01, dauer); P.g0[i] = g0; P.g1[i] = g1; P.r[i] = r; P.g[i] = g; P.b[i] = b; P.a[i] = a;
+    P.reib[i] = reib; P.schwer[i] = schwer; P.len[i] = len;
+    kf.seed = (kf.seed + 0.618034) % 1; P.seed[i] = kf.seed;
+  }
+
+  function zielAuf(kf, i, j, t) {
+    const r = kf.r, wf = WAFFEN[kf.waffe[i]];
+    kf.ziel[i] = j;
+    kf.schuss[i] = t + zw(r, 0.3, 0.9);
+    kf.salve[i] = wf.salve[0] + Math.floor(r() * (wf.salve[1] - wf.salve[0] + 1));
+    kf.sprungNaechst[i] = t + zw(r, 1, 3.5);
+  }
+
+  /** Wer beschossen wird, baut manchmal schnell eine Holzwand zwischen sich und den Angreifer. */
+  function deckungBauen(s, kf, j, von, t) {
+    const sp = s.sp, r = kf.r;
+    if (j < TRUPP.length || kf.deckung[j] || kf.waende.length >= kf.k.waende || r() > 0.45) return;
+    const dx = sp.x[von] - sp.x[j], dz = sp.z[von] - sp.z[j], d = Math.hypot(dx, dz) || 1;
+    const x = sp.x[j] + dx / d * 1.8, z = sp.z[j] + dz / d * 1.8;
+    const wd = { x, y: hoeheBei(x, z) - 0.3, z, dreh: Math.atan2(dx, dz), hp: 6, t0: t + zw(r, 0.3, 1.0), wer: j, m: new Float32Array(16), staub: false };
+    kf.waende.push(wd);
+    kf.deckung[j] = wd;
+    kf.zahl.waende++;
+  }
+
+  function wandBricht(kf, wd) {
+    const r = kf.r, m = kf.k.menge, c = Math.cos(wd.dreh), sn = Math.sin(wd.dreh);
+    wd.hp = 0;
+    const i = kf.waende.indexOf(wd);
+    if (i >= 0) kf.waende.splice(i, 1);
+    if (kf.deckung[wd.wer] === wd) kf.deckung[wd.wer] = null;
+    for (let k = 0, n = Math.round(18 * m) + 4; k < n; k++) {
+      const q = zw(r, -1.7, 1.7), y = zw(r, 0.3, 3), [dx, dy, dz] = richtung(r, true), v = zw(r, 2, 6), h = zw(r, 0.5, 0.7);
+      teil(kf, SPLITTER, wd.x + c * q, wd.y + y, wd.z - sn * q, dx * v, dy * v + 1.5, dz * v, zw(r, 0.8, 1.4), zw(r, 0.1, 0.24), 0.12,
+        h, h * 0.7, h * 0.42, 1, 0.4, 9.8);
+    }
+    for (let k = 0, n = Math.round(6 * m) + 2; k < n; k++) {
+      const q = zw(r, -1.6, 1.6);
+      teil(kf, RAUCH, wd.x + c * q, wd.y + zw(r, 0.5, 2.5), wd.z - sn * q, zw(r, -0.5, 0.5), zw(r, 0.3, 1), zw(r, -0.5, 0.5),
+        zw(r, 1.2, 2.2), 0.6, zw(r, 1.8, 2.6), 0.74, 0.64, 0.5, 0.55, 1.5, -0.3);
+    }
+  }
+
+  /** Ein Schuss (bei Schrot mehrere Kugeln): Leuchtspur, Einschlag später, Mündungsfeuer, Rauch, Hülse, Licht, Rückstoß. */
+  function feuer(s, kf, i, j, t) {
+    const sp = s.sp, r = kf.r, wf = WAFFEN[kf.waffe[i]], m = kf.k.menge;
+    const [mx, my, mz] = punktIn(sp.m[i], MUENDUNG[0], MUENDUNG[1], MUENDUNG[2]);
+    const tx = sp.x[j], ty = sp.y[j] + 1.05 + sprungH(kf, j, t), tz = sp.z[j];
+    const rx = tx - mx, ry = ty - my, rz = tz - mz, rd = Math.hypot(rx, ry, rz) || 1;
+    const wand = kf.deckung[j];
+    const hinterWand = !!wand && wand.hp > 0 && t - wand.t0 > 0.3 && Math.hypot(wand.x - mx, wand.z - mz) < Math.hypot(tx - mx, tz - mz) - 0.4;
+    for (let k = 0; k < wf.kugeln; k++) {
+      let ex, ey, ez, art;
+      if (hinterWand) {
+        const q = zw(r, -1.5, 1.5);
+        ex = wand.x + Math.cos(wand.dreh) * q; ez = wand.z - Math.sin(wand.dreh) * q; ey = wand.y + zw(r, 0.6, 3); art = 'wand';
+      } else if (r() < wf.chance) {
+        ex = tx + zw(r, -0.25, 0.25); ey = ty + zw(r, -0.35, 0.35); ez = tz + zw(r, -0.25, 0.25); art = 'figur';
+      } else {   // daneben: am Ziel vorbei in den Boden
+        const streu = wf.streu * Math.max(0.5, rd / 20), weiter = zw(r, 3, 12);
+        ex = tx + rx / rd * weiter + zw(r, -streu, streu); ez = tz + rz / rd * weiter + zw(r, -streu, streu);
+        ey = hoeheBei(ex, ez); art = 'boden';
+      }
+      const dx = ex - mx, dy = ey - my, dz = ez - mz, d = Math.hypot(dx, dy, dz) || 1, v = 240;
+      teil(kf, SPUR, mx, my, mz, dx / d * v, dy / d * v, dz / d * v, d / v, wf.kugeln > 1 ? 0.04 : 0.06, 0, 1.0, 0.8, 0.42, 1, 0, 0, wf.spur);
+      kf.einschlaege.push({ t: t + d / v, x: ex, y: ey, z: ez, art, j, wand: hinterWand ? wand : null, dx: dx / d, dz: dz / d, schaden: wf.schaden });
+    }
+    teil(kf, BLITZ, mx, my, mz, 0, 0, 0, 0.05, 0.55, 0.7, 1.0, 0.85, 0.5, 1);
+    teil(kf, GLUT, mx, my, mz, 0, 0, 0, 0.07, 0.9, 1.1, 1.0, 0.55, 0.2, 0.9);
+    if (r() < 0.35 * m) teil(kf, RAUCH, mx, my, mz, rx / rd * 1.5, 0.6, rz / rd * 1.5, zw(r, 0.9, 1.4), 0.2, 0.9, 0.8, 0.8, 0.8, 0.3, 2, -0.4);
+    const c = Math.cos(sp.dreh[i]), sn = Math.sin(sp.dreh[i]);   // Hülse fliegt nach rechts raus
+    teil(kf, SPLITTER, mx - rx / rd * 0.4, my, mz - rz / rd * 0.4, c * 2.2 + zw(r, -0.5, 0.5), zw(r, 2, 3), -sn * 2.2 + zw(r, -0.5, 0.5),
+      0.6, 0.05, 0.05, 0.9, 0.7, 0.3, 1, 0.5, 12);
+    kf.lichter.push({ x: mx, y: my, z: mz, staerke: 3.2, von: t, bis: t + 0.06 });
+    kf.rueck[i] = t;
+    kf.zahl.schuesse++;
+  }
+
+  function ausscheiden(s, kf, j, t) {
+    const sp = s.sp, r = kf.r, m = kf.k.menge, y = sp.y[j] + 1.1;
+    kf.fall[j] = t; kf.ziel[j] = -1; kf.zielen[j] = 0; kf.zahl.aus++;
+    teil(kf, BLITZ, sp.x[j], y, sp.z[j], 0, 0, 0, 0.12, 1.0, 1.5, 0.7, 0.9, 1.0, 1);
+    for (let k = 0, n = Math.round(10 * m) + 3; k < n; k++) {
+      const [dx, dy, dz] = richtung(r), v = zw(r, 2, 5);
+      teil(kf, GLUT, sp.x[j], y, sp.z[j], dx * v, dy * v + 1, dz * v, zw(r, 0.3, 0.6), 0.14, 0.03, 0.5, 0.85, 1.0, 1, 2, 4);
+    }
+  }
+
+  function einschlag(s, kf, e, t) {
+    const r = kf.r, m = kf.k.menge, sp = s.sp;
+    if (e.art === 'landen') {   // neue Figur ist unten angekommen: Funkenring und Staub
+      kf.weg[e.j] = 0; kf.zahl.landungen++;
+      for (let k = 0, n = Math.round(12 * m) + 4; k < n; k++) {
+        const a = k / n * 2 * Math.PI;
+        teil(kf, GLUT, e.x, e.y + 0.2, e.z, Math.cos(a) * 5, 0.6, Math.sin(a) * 5, 0.5, 0.16, 0.04, 0.5, 0.85, 1.0, 1, 3, 0);
+      }
+      for (let k = 0, n = Math.round(3 * m) + 1; k < n; k++) {
+        teil(kf, RAUCH, e.x + zw(r, -0.6, 0.6), e.y + 0.3, e.z + zw(r, -0.6, 0.6), zw(r, -1, 1), 0.5, zw(r, -1, 1), zw(r, 0.8, 1.3), 0.5, 1.8, 0.72, 0.64, 0.52, 0.45, 2, -0.2);
+      }
+      return;
+    }
+    if (e.art === 'figur') {   // Treffer: Schild-Funken, kurzer Blitz, Schaden
+      const j = e.j;
+      if (kf.fall[j] || kf.weg[j]) return;
+      for (let k = 0, n = Math.round(7 * m) + 1; k < n; k++) {
+        teil(kf, GLUT, e.x, e.y, e.z, -e.dx * 2 + zw(r, -3, 3), zw(r, -1, 4), -e.dz * 2 + zw(r, -3, 3), zw(r, 0.2, 0.5), 0.1, 0.03, 0.45, 0.8, 1.0, 1, 2, 6);
+      }
+      teil(kf, BLITZ, e.x, e.y, e.z, 0, 0, 0, 0.06, 0.35, 0.5, 0.7, 0.9, 1.0, 1);
+      kf.treffer[j] = t; kf.zahl.treffer++;
+      kf.leben[j] -= e.schaden;
+      if (kf.leben[j] <= 0) { if (j < TRUPP.length) kf.leben[j] = 100; else ausscheiden(s, kf, j, t); }
+      return;
+    }
+    const holz = e.art === 'wand';
+    if (holz && (!e.wand || e.wand.hp <= 0)) return;
+    for (let k = 0, n = Math.round((holz ? 4 : 3) * m) + 1; k < n; k++) {   // Splitter: Holz oder Erde
+      const h = holz ? zw(r, 0.55, 0.7) : zw(r, 0.3, 0.42);
+      teil(kf, SPLITTER, e.x, e.y + 0.05, e.z, -e.dx * 2 + zw(r, -1.5, 1.5), zw(r, 2.5, 5), -e.dz * 2 + zw(r, -1.5, 1.5), zw(r, 0.5, 0.8),
+        zw(r, 0.05, 0.09), 0.04, h, h * (holz ? 0.7 : 0.78), h * (holz ? 0.42 : 0.6), 1, 0.5, 9.8);
+    }
+    for (let k = 0, n = Math.round((holz ? 1 : 2) * m) + 1; k < n; k++) {   // Staub
+      teil(kf, RAUCH, e.x, e.y + 0.15, e.z, zw(r, -0.4, 0.4), zw(r, 0.6, 1.4), zw(r, -0.4, 0.4), zw(r, 0.9, 1.4), 0.3, zw(r, 1.1, 1.6),
+        holz ? 0.74 : 0.62, holz ? 0.62 : 0.52, holz ? 0.46 : 0.4, 0.55, 2, -0.2);
+    }
+    teil(kf, GLUT, e.x, e.y + 0.1, e.z, 0, 0, 0, 0.08, 0.35, 0.15, 1.0, 0.7, 0.35, 1);
+    if (holz && --e.wand.hp <= 0) wandBricht(kf, e.wand);
+  }
+
+  function rakete(s, kf, i, j, t) {
+    const sp = s.sp, r = kf.r, m = kf.k.menge;
+    const [mx, my, mz] = punktIn(sp.m[i], MUENDUNG[0], MUENDUNG[1], MUENDUNG[2]);
+    const tx = sp.x[j] + zw(r, -2.5, 2.5), tz = sp.z[j] + zw(r, -2.5, 2.5), ty = hoeheBei(tx, tz) + 0.2;
+    const dx = tx - mx, dy = ty - my, dz = tz - mz, d = Math.hypot(dx, dy, dz) || 1, v = 40;
+    kf.raketen.push({ x: mx, y: my, z: mz, vx: dx / d * v, vy: dy / d * v, vz: dz / d * v, tx, ty, tz, bis: t + d / v, rest: 0 });
+    teil(kf, BLITZ, mx, my, mz, 0, 0, 0, 0.08, 0.9, 1.3, 1, 0.8, 0.45, 1);
+    for (let k = 0, n = Math.round(5 * m) + 1; k < n; k++) {
+      teil(kf, RAUCH, mx, my, mz, -dx / d * zw(r, 1, 3) + zw(r, -0.6, 0.6), zw(r, 0.2, 0.9), -dz / d * zw(r, 1, 3) + zw(r, -0.6, 0.6),
+        zw(r, 1.2, 2), 0.3, zw(r, 1.2, 1.8), 0.82, 0.82, 0.84, 0.5, 1.8, -0.3);
+    }
+    kf.lichter.push({ x: mx, y: my, z: mz, staerke: 5, von: t, bis: t + 0.1 });
+    kf.rueck[i] = t;
+    kf.zahl.raketen++;
+  }
+
+  function explosion(s, kf, x, y, z, t) {
+    const r = kf.r, m = kf.k.menge, sp = s.sp;
+    teil(kf, BLITZ, x, y + 0.8, z, 0, 0, 0, 0.1, 4, 6, 1.0, 0.85, 0.6, 1);
+    for (let k = 0, n = Math.round(22 * m) + 4; k < n; k++) {   // Feuerball
+      const [dx, dy, dz] = richtung(r, true), v = zw(r, 1.5, 6.5);
+      teil(kf, FEUER, x + dx * 0.5, y + 0.6 + dy * 0.5, z + dz * 0.5, dx * v, dy * v + 1, dz * v, zw(r, 0.55, 1.1), zw(r, 0.8, 1.3), zw(r, 1.8, 2.8),
+        1, 1, 1, 1, 2.8, -1.5);
+    }
+    for (let k = 0, n = Math.round(16 * m) + 3; k < n; k++) {   // dunkler Rauch, steigt und wird groß
+      const [dx, dy, dz] = richtung(r, true), v = zw(r, 0.8, 2.8), grau = zw(r, 0.36, 0.56);
+      teil(kf, RAUCH, x + dx, y + 0.8 + dy, z + dz, dx * v, dy * v + zw(r, 1, 2.6), dz * v, zw(r, 3.5, 6.5), zw(r, 1.2, 1.9), zw(r, 3.2, 5),
+        grau, grau * 0.95, grau * 0.9, 0.7, 1.1, -0.5);
+    }
+    for (let k = 0, n = Math.round(36 * m) + 6; k < n; k++) {   // Funken
+      const [dx, dy, dz] = richtung(r, true), v = zw(r, 7, 17);
+      teil(kf, GLUT, x, y + 0.5, z, dx * v, dy * v + 2, dz * v, zw(r, 0.5, 1.3), zw(r, 0.08, 0.14), 0.02, 1.0, zw(r, 0.55, 0.8), 0.25, 1, 0.8, 9.8);
+    }
+    for (let k = 0, n = Math.round(12 * m) + 3; k < n; k++) {   // Erde und Steine
+      const [dx, dy, dz] = richtung(r, true), v = zw(r, 4, 11), h = zw(r, 0.32, 0.5);
+      teil(kf, SPLITTER, x, y + 0.4, z, dx * v, dy * v + 3, dz * v, zw(r, 0.9, 1.6), zw(r, 0.1, 0.22), 0.1, h, h * 0.8, h * 0.6, 1, 0.3, 9.8);
+    }
+    kf.lichter.push({ x, y: y + 1.5, z, staerke: 10, von: t, bis: t + 0.6 });
+    kf.zahl.explosionen++;
+    const d = Math.hypot(x - kf.kx, z - kf.kz);
+    if (d < 45) {   // nahe Explosion: die Kamera wackelt
+      kf.wackel = Math.max(kf.wackel * klemme((kf.wackelBis - t) / 0.5, 0, 1), (1 - d / 45) * 0.35);
+      kf.wackelBis = t + 0.5;
+    }
+    for (let i = 0; i < SPIELER; i++) {   // zu nah dran: scheidet aus (der Trupp zuckt nur)
+      if (kf.fall[i] || kf.weg[i] || Math.hypot(sp.x[i] - x, sp.z[i] - z) >= 4.5) continue;
+      kf.treffer[i] = t;
+      if (i >= TRUPP.length) ausscheiden(s, kf, i, t);
+    }
+    for (const wd of kf.waende.slice()) if (t >= wd.t0 && Math.hypot(wd.x - x, wd.z - z) < 5.5) wandBricht(kf, wd);
+  }
+
+  /** Alle 0,4 s: Wer kämpft gegen wen? Fehlen vorn Gegner, landen welche (mit Lichtstrahl vom Himmel). */
+  function verteile(s, kf, t, w, kx, kz, fx, fz) {
+    const sp = s.sp, r = kf.r, n0 = TRUPP.length, soll = kf.k.duelle * 2;
+    const abst = (i, j) => Math.hypot(sp.x[i] - sp.x[j], sp.z[i] - sp.z[j]);
+    const vorne = [];
+    let aktiv = 0;
+    for (let i = n0; i < SPIELER; i++) {
+      if (kf.fall[i] || kf.weg[i]) continue;
+      const dx = sp.x[i] - kx, dz = sp.z[i] - kz, d = Math.hypot(dx, dz);
+      if (d > 10 && d < 95 && dx * fx + dz * fz > d * 0.45) { vorne.push(i); if (kf.ziel[i] >= 0) aktiv++; }
+      else if (kf.ziel[i] >= 0 && d > 110) kf.ziel[i] = -1;   // weit hinten: Gefecht vorbei
+    }
+    for (let i = n0, landen = Math.min(3, soll - vorne.length); i < SPIELER && landen > 0; i++) {
+      const frei = kf.weg[i] ? kf.fall[i] > 0 && t - kf.fall[i] > 3
+        : !kf.fall[i] && kf.ziel[i] < 0 && Math.hypot(sp.x[i] - kx, sp.z[i] - kz) > 130;
+      if (!frei) continue;
+      let x = 0, z = 0, ok = false;
+      for (let v = 0; v < 12 && !ok; v++) {
+        const a = w + zw(r, 0.45, 1.25), [px, pz] = pfad(a), d = (r() < 0.5 ? -1 : 1) * zw(r, 8, 30);
+        x = px + Math.cos(a) * d; z = pz + Math.sin(a) * d;
+        ok = hoeheBei(x, z) > 1 && pfadAbstand(x, z) > 6 && !s.haeuser.has(Math.floor(x / 2) * 1000 + Math.floor(z / 2));
+      }
+      if (!ok) continue;
+      const y = hoeheBei(x, z);
+      sp.x[i] = x; sp.z[i] = z; sp.y[i] = y; sp.vx[i] = 0; sp.vz[i] = 0;
+      kf.fall[i] = 0; kf.weg[i] = 1; kf.leben[i] = 100; kf.ziel[i] = -1; kf.zielen[i] = 0; kf.deckung[i] = null;
+      teil(kf, SPUR, x, y + 45, z, 0, -100, 0, 0.45, 0.28, 0.28, 0.45, 0.8, 1.0, 1, 0, 0, 16);
+      kf.einschlaege.push({ t: t + 0.45, art: 'landen', j: i, x, y, z });
+      landen--;
+    }
+    for (const i of vorne) {   // Gegner suchen sich Ziele: den Trupp oder einander
+      if (aktiv >= soll) break;
+      if (kf.ziel[i] >= 0) continue;
+      let j = -1;
+      if (r() < 0.4) { const c = Math.floor(r() * n0); if (abst(i, c) < 60) j = c; }
+      if (j < 0) {
+        let best = 46;
+        for (const c of vorne) { const d = abst(i, c); if (c !== i && d > 8 && d < best) { best = d; j = c; } }
+      }
+      if (j < 0) continue;
+      zielAuf(kf, i, j, t); aktiv++;
+      if (j >= n0 && kf.ziel[j] < 0) { zielAuf(kf, j, i, t); aktiv++; }
+      deckungBauen(s, kf, j, i, t);
+    }
+    for (let i = 0; i < n0; i++) {   // der Trupp schießt auf Gegner vor sich
+      const j = kf.ziel[i];
+      if (j >= 0 && !kf.fall[j] && !kf.weg[j] && abst(i, j) < 60) continue;
+      kf.ziel[i] = -1;
+      if (r() < 0.3) continue;
+      const moeglich = vorne.filter(c => {
+        const dx = sp.x[c] - sp.x[i], dz = sp.z[c] - sp.z[i], d = Math.hypot(dx, dz);
+        return d > 12 && d < 56 && dx * fx + dz * fz > d * 0.4;
+      });
+      if (!moeglich.length) continue;
+      const c = moeglich[Math.floor(r() * moeglich.length)];
+      zielAuf(kf, i, c, t);
+      if (kf.ziel[c] < 0) zielAuf(kf, c, i, t);
+      deckungBauen(s, kf, c, i, t);
+    }
+  }
+
+  /** Ein Schritt des Gefechts (nach der Uhr t). kx/kz = Kamera, fx/fz = Blickrichtung am Boden. */
+  function gefecht(s, t, w, kx, kz, fx, fz) {
+    const kf = s.kampf, r = kf.r, k = kf.k, m = k.menge, sp = s.sp, P = kf.P;
+    if (t < kf.t) gefechtNeu(kf);
+    letztesGefecht = kf;
+    const dt = Math.min(0.25, t - kf.t);
+    kf.t = t; kf.kx = kx; kf.kz = kz;
+    if (t >= kf.naechsteVerteilung) { kf.naechsteVerteilung = t + 0.4; verteile(s, kf, t, w, kx, kz, fx, fz); }
+    // Figuren: zielen, schießen, springen; Ausgeschiedene verschwinden nach 1,3 s mit Funkeln
+    for (let i = 0; i < SPIELER; i++) {
+      if (kf.fall[i]) {
+        if (!kf.weg[i] && t - kf.fall[i] > 1.3) {
+          kf.weg[i] = 1;
+          teil(kf, BLITZ, sp.x[i], sp.y[i] + 0.4, sp.z[i], 0, 0, 0, 0.15, 1.2, 1.6, 0.6, 0.9, 1.0, 1);
+          for (let q = 0, n = Math.round(14 * m) + 4; q < n; q++) {
+            teil(kf, GLUT, sp.x[i] + zw(r, -0.5, 0.5), sp.y[i] + zw(r, 0, 0.6), sp.z[i] + zw(r, -0.5, 0.5), zw(r, -0.8, 0.8), zw(r, 1.5, 4),
+              zw(r, -0.8, 0.8), zw(r, 0.7, 1.4), zw(r, 0.1, 0.18), 0.02, 0.55, 0.85, 1.0, 1, 1, -0.5);
+          }
+        }
+        continue;
+      }
+      if (kf.weg[i]) continue;
+      let j = kf.ziel[i];
+      if (j >= 0 && (kf.fall[j] || kf.weg[j])) kf.ziel[i] = j = -1;
+      kf.zielen[i] += klemme((j >= 0 ? 1 : 0) - kf.zielen[i], -dt * 4, dt * 4);
+      for (let n = 0; j >= 0 && kf.zielen[i] > 0.85 && t >= kf.schuss[i] && n < 4; n++) {
+        feuer(s, kf, i, j, t);
+        const wf = WAFFEN[kf.waffe[i]];
+        kf.salve[i] = kf.salve[i] > 1 ? kf.salve[i] - 1 : 0;
+        if (kf.salve[i]) kf.schuss[i] = Math.max(kf.schuss[i], t - 0.3) + wf.takt;
+        else {
+          kf.salve[i] = wf.salve[0] + Math.floor(r() * (wf.salve[1] - wf.salve[0] + 1));
+          kf.schuss[i] = t + zw(r, wf.pause[0], wf.pause[1]);
+        }
+      }
+      if (j >= 0 && t >= kf.sprungNaechst[i]) { kf.sprung[i] = t; kf.sprungNaechst[i] = t + zw(r, 1.8, 5); }
+    }
+    // Raketen: abfeuern (nach Uhr), fliegen mit Rauchspur, explodieren
+    if (t >= kf.naechsteRakete) {
+      kf.naechsteRakete = t + 60 / k.raketen * zw(r, 0.6, 1.4);
+      const schuetzen = [];
+      for (let i = 0; i < SPIELER; i++) if (kf.ziel[i] >= 0 && kf.zielen[i] > 0.85 && !kf.fall[i] && !kf.weg[i]) schuetzen.push(i);
+      if (schuetzen.length) { const i = schuetzen[Math.floor(r() * schuetzen.length)]; rakete(s, kf, i, kf.ziel[i], t); }
+      else kf.naechsteRakete = t + 1;   // gerade zielt niemand: gleich noch einmal versuchen
+    }
+    const abstand = 0.35 / m;
+    for (let q = kf.raketen.length - 1; q >= 0; q--) {
+      const rk = kf.raketen[q];
+      rk.x += rk.vx * dt; rk.y += rk.vy * dt; rk.z += rk.vz * dt; rk.rest += 40 * dt;
+      while (rk.rest >= abstand) {
+        rk.rest -= abstand;
+        const b = rk.rest / 40;
+        teil(kf, RAUCH, rk.x - rk.vx * b, rk.y - rk.vy * b, rk.z - rk.vz * b, zw(r, -0.3, 0.3), zw(r, 0.3, 0.7), zw(r, -0.3, 0.3),
+          zw(r, 1.4, 2.4), 0.22, zw(r, 1.1, 1.7), 0.86, 0.86, 0.88, 0.5, 1.5, -0.2);
+      }
+      if (t >= rk.bis) { explosion(s, kf, rk.tx, rk.ty, rk.tz, t); kf.raketen.splice(q, 1); }
+    }
+    // Einschläge, die jetzt ankommen
+    let e2 = 0;
+    const liste = kf.einschlaege;
+    for (let q = 0; q < liste.length; q++) { const e = liste[q]; if (t >= e.t) einschlag(s, kf, e, t); else liste[e2++] = e; }
+    liste.length = e2;
+    // Holzwände: Staub beim Bauen; nach 14 s zerfallen sie
+    for (const wd of kf.waende.slice()) {
+      if (!wd.staub && t >= wd.t0) {
+        wd.staub = true;
+        for (let q = 0, n = Math.round(4 * m) + 1; q < n; q++) {
+          const x = zw(r, -1.6, 1.6);
+          teil(kf, RAUCH, wd.x + Math.cos(wd.dreh) * x, wd.y + 0.4, wd.z - Math.sin(wd.dreh) * x, zw(r, -0.6, 0.6), zw(r, 0.3, 0.8), zw(r, -0.6, 0.6),
+            zw(r, 0.8, 1.3), 0.4, 1.5, 0.76, 0.68, 0.56, 0.5, 2, -0.2);
+        }
+      }
+      if (t - wd.t0 > 14) wandBricht(kf, wd);
+    }
+    if (P.n > kf.zahl.meisteTeile) kf.zahl.meisteTeile = P.n;
+    let l2 = 0;
+    for (const l of kf.lichter) if (t < l.bis) kf.lichter[l2++] = l;
+    kf.lichter.length = l2;
+    // Teilchen bewegen; abgelaufene werden durch das letzte ersetzt
+    for (let i = 0; i < P.n;) {
+      P.alter[i] += dt;
+      if (P.alter[i] >= P.dauer[i]) {
+        const z = --P.n;
+        if (z !== i) for (const f of P.felder) f[i] = f[z];
+        continue;
+      }
+      const br = P.reib[i] ? Math.exp(-P.reib[i] * dt) : 1;
+      P.vx[i] *= br; P.vy[i] = P.vy[i] * br - P.schwer[i] * dt; P.vz[i] *= br;
+      P.x[i] += P.vx[i] * dt; P.y[i] += P.vy[i] * dt; P.z[i] += P.vz[i] * dt;
+      i++;
+    }
+  }
+
+  /** Effekt-Rechtecke für dieses Bild (zur Kamera gedreht; Leuchtspuren entlang der Flugrichtung) in den Puffer schreiben. */
+  function effektDaten(gl, g, s) {
+    const kf = s.kampf, P = kf.P, D = kf.daten, V = g.view, platz = P.max + EXTRA;
+    const rx = V[0], ry = V[4], rz = V[8], ux = V[1], uy = V[5], uz = V[9];
+    const cx = g.kamera[0], cy = g.kamera[1], cz = g.kamera[2];
+    let q = 0;
+    const ecke = (o, x, y, z, u, v, r, gg, b, a, art, p, seed) => {
+      D[o] = x; D[o + 1] = y; D[o + 2] = z; D[o + 3] = u; D[o + 4] = v; D[o + 5] = r; D[o + 6] = gg; D[o + 7] = b; D[o + 8] = a;
+      D[o + 9] = art; D[o + 10] = p; D[o + 11] = seed;
+    };
+    const tafel = (x, y, z, gr, r, gg, b, a, art, p, seed) => {
+      const o = q * 48, ax = (rx + ux) * gr, ay = (ry + uy) * gr, az = (rz + uz) * gr, bx = (rx - ux) * gr, by = (ry - uy) * gr, bz = (rz - uz) * gr;
+      ecke(o, x - ax, y - ay, z - az, -1, -1, r, gg, b, a, art, p, seed);
+      ecke(o + 12, x + bx, y + by, z + bz, 1, -1, r, gg, b, a, art, p, seed);
+      ecke(o + 24, x + ax, y + ay, z + az, 1, 1, r, gg, b, a, art, p, seed);
+      ecke(o + 36, x - bx, y - by, z - bz, -1, 1, r, gg, b, a, art, p, seed);
+      q++;
+    };
+    for (let i = 0; i < P.n; i++) {
+      const art = P.art[i], p = P.alter[i] / P.dauer[i];
+      let gr = P.g0[i] + (P.g1[i] - P.g0[i]) * (art === RAUCH ? Math.sqrt(p) : p);
+      let a = P.a[i];
+      if (art === SPUR || art === GLUT || art === BLITZ) {
+        const e = Math.hypot(P.x[i] - cx, P.y[i] - cy, P.z[i] - cz) * (art === SPUR ? 0.0028 : art === GLUT ? 0.0025 : 0.008);
+        if (gr < e) { a *= Math.max(0.5, Math.sqrt(gr / e)); gr = e; }
+      }
+      if (art === RAUCH) a *= Math.min(1, p * 6) * (1 - p);
+      else if (art === GLUT || art === BLITZ) a *= 1 - p;
+      else if (art === FEUER) a *= 1 - p * p;
+      else if (art === SPLITTER) a *= p < 0.75 ? 1 : (1 - p) * 4;
+      if (art !== SPUR) { tafel(P.x[i], P.y[i], P.z[i], gr, P.r[i], P.g[i], P.b[i], a, art, p, P.seed[i]); continue; }
+      const vx = P.vx[i], vy = P.vy[i], vz = P.vz[i], vl = Math.hypot(vx, vy, vz) || 1, dx = vx / vl, dy = vy / vl, dz = vz / vl;
+      const L = Math.min(P.len[i], vl * P.alter[i] + 0.05);   // der Schweif wächst aus der Mündung
+      const hx = P.x[i], hy = P.y[i], hz = P.z[i], tx = hx - dx * L, ty = hy - dy * L, tz = hz - dz * L;
+      let sx = dy * (cz - hz) - dz * (cy - hy), sy = dz * (cx - hx) - dx * (cz - hz), sz = dx * (cy - hy) - dy * (cx - hx);
+      const sl = gr / (Math.hypot(sx, sy, sz) || 1);
+      sx *= sl; sy *= sl; sz *= sl;
+      const o = q * 48, f = [P.r[i], P.g[i], P.b[i], a, art, p, P.seed[i]];
+      ecke(o, hx + sx, hy + sy, hz + sz, 1, 1, ...f);
+      ecke(o + 12, hx - sx, hy - sy, hz - sz, 1, -1, ...f);
+      ecke(o + 24, tx - sx, ty - sy, tz - sz, -1, -1, ...f);
+      ecke(o + 36, tx + sx, ty + sy, tz + sz, -1, 1, ...f);
+      q++;
+    }
+    for (const rk of kf.raketen) {   // Raketenkopf: Glut und flackernder Blitz
+      if (q + 2 > platz) break;
+      tafel(rk.x, rk.y, rk.z, 0.75, 1, 0.62, 0.28, 1, GLUT, 0, 0);
+      tafel(rk.x, rk.y, rk.z, 0.45 + 0.15 * Math.sin(kf.t * 90), 1, 0.9, 0.7, 0.8, BLITZ, 0, 0);
+    }
+    kf.anzahl = q;
+    if (q) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, kf.vbo);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, D.subarray(0, q * 48));
+    }
+  }
+
+  /** Alle Effekte in einem Draw-Call – Tiefe wird geprüft, aber nicht geschrieben. */
+  function zeichneEffekte(gl, g, s) {
+    const kf = s.kampf, u = g.effekt.u;
+    if (!kf.anzahl) return;
+    gl.useProgram(g.effekt.p);
+    gl.uniformMatrix4fv(u.uVp, false, g.vp);
+    gl.uniform3fv(u.uKamera, g.kamera);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, kf.vbo);
+    gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2); gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 48, 0);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 48, 12);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 48, 20);
+    gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 48, 36);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, kf.ibo);
+    gl.drawElements(gl.TRIANGLES, kf.anzahl * 6, gl.UNSIGNED_SHORT, 0);
+    gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
+  }
+
   /** Ein Bild: Schattenkarte → Szene in 3D-Auflösung (Gelände, Objekte, Figuren, Himmel, Meer) → Nachbearbeitung. */
   function zeichneBild(gl, g, s, st, t, dt, faktor = 1) {
     const B = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
@@ -1690,12 +2292,18 @@ void main() {
     const w = START + TEMPO * t / PFAD_MITTE;
     const [hx, hz] = pfad(w), [kx, kz] = pfad(w - 7 / PFAD_MITTE), [zx, zz] = pfad(w + 16 / PFAD_MITTE);
     const hy = hoeheBei(hx, hz), ky = Math.max(hoeheBei(kx, kz) + 2.4, hy + 3.6);
-    bewegeSpieler(s, dt, w, kx, kz);
-    g.kamera[0] = kx; g.kamera[1] = ky; g.kamera[2] = kz;
-    M.blick(g.view, kx, ky, kz, zx, hy + 2.6 + (hoeheBei(zx, zz) - hy) * 0.5, zz);
+    bewegeSpieler(s, dt, w, kx, kz, t);
+    const kf = s.kampf, fl = Math.hypot(zx - kx, zz - kz) || 1;
+    gefecht(s, t, w, kx, kz, (zx - kx) / fl, (zz - kz) / fl);
+    // Nahe Explosion: Kamera wackelt kurz
+    const wk = kf.wackel * klemme((kf.wackelBis - t) / 0.5, 0, 1);
+    const ex = kx + wk * Math.sin(t * 53), ey = ky + wk * 0.7 * Math.sin(t * 61 + 1), ez = kz + wk * Math.sin(t * 47 + 2);
+    g.kamera[0] = ex; g.kamera[1] = ey; g.kamera[2] = ez;
+    M.blick(g.view, ex, ey, ez, zx + wk * Math.sin(t * 37), hy + 2.6 + (hoeheBei(zx, zz) - hy) * 0.5 + wk * Math.sin(t * 43), zz);
     const asp = B / H, fov = klemme(2 * Math.atan(Math.tan(31 * Math.PI / 180) / asp), 55 * Math.PI / 180, 85 * Math.PI / 180);
     M.perspektive(g.proj, fov, asp, 0.4, 2000);
     M.mal(g.vp, g.proj, g.view);
+    effektDaten(gl, g, s);
 
     // Punktlichter: die nächsten Laternen und Lagerfeuer (Feuer flackern)
     const nah = s.lampen.map((l, i) => [(l.x - hx) ** 2 + (l.z - hz) ** 2, i]).sort((a, b) => a[0] - b[0]);
@@ -1703,6 +2311,18 @@ void main() {
     for (let i = 0; i < Math.min(st.lichter, 16, nah.length); i++) {
       const l = s.lampen[nah[i][1]];
       g.licht.set([l.x, l.y, l.z, l.feuer ? 3.2 * (0.82 + 0.18 * Math.sin(t * 11 + i) * Math.sin(t * 6.7 + i * 2)) : 2.6], i * 4);
+    }
+    // Mündungsfeuer, Raketen und Explosionen als Punktlichter (die hellsten nahe der Kamera ersetzen die hintersten Laternen)
+    const blitze = Math.min(kf.k.blitze, st.lichter, 16);
+    if (blitze) {
+      const liste = [], nahe = (x, z) => 1 / (1 + ((x - kx) ** 2 + (z - kz) ** 2) / 900);
+      for (const l of kf.lichter) {
+        const st2 = l.staerke * (1 - (t - l.von) / Math.max(0.001, l.bis - l.von));
+        if (st2 > 0.05) liste.push([st2 * nahe(l.x, l.z), st2, l.x, l.y, l.z]);
+      }
+      for (const rk of kf.raketen) liste.push([2.5 * nahe(rk.x, rk.z), 2.5, rk.x, rk.y, rk.z]);
+      liste.sort((a, b) => b[0] - a[0]);
+      for (let i = 0; i < Math.min(blitze, liste.length); i++) g.licht.set(liste[i].slice(2).concat(liste[i][1]), (st.lichter - 1 - i) * 4);
     }
 
     // 1) Schattenkarte aus Sicht der Sonne – ein Ausschnitt vor der Kamera, auf Texel gerastert (sonst flimmern die Kanten)
@@ -1743,6 +2363,7 @@ void main() {
       gl.enableVertexAttribArray(3);
       zeichneObjekte(gl, g, s, u, false);
       zeichneFiguren(gl, g, s, u, false);
+      zeichneWaende(gl, g, s, u, false);
       zeichneInstanzen(gl, g, s, u, ['tanne', 'laub0', 'laub1', 'palme'], false);
     }
 
@@ -1788,6 +2409,7 @@ void main() {
     gl.enableVertexAttribArray(2); gl.enableVertexAttribArray(3);
     zeichneObjekte(gl, g, s, u, true);
     zeichneFiguren(gl, g, s, u, true);
+    zeichneWaende(gl, g, s, u, true);
     zeichneInstanzen(gl, g, s, u, ['tanne', 'laub0', 'laub1', 'palme'], true);
     gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
     // Himmel – nur wo noch nichts gezeichnet ist
@@ -1832,6 +2454,8 @@ void main() {
     gl.bindBuffer(gl.ARRAY_BUFFER, g.meer);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // Gefecht: Leuchtspuren, Feuer, Rauch, Funken, Splitter
+    zeichneEffekte(gl, g, s);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     }
@@ -2011,6 +2635,10 @@ void main() {
         + 'runter – oder Fortnite über Xbox Cloud Gaming spielen (siehe unten).');
     }
     if (s90) saetze.push('Für 90 oder 120 FPS (nur mit 90/120-Hz-Bildschirm): höchstens ' + name(s90) + '.');
+    if (d.neueSzene) {
+      saetze.push('Neu: Auf der Insel wird jetzt gekämpft (Schüsse, Explosionen, Rauch) – das ist mehr Arbeit für den Grafikchip, '
+        + 'darum weniger FPS als in älteren Tests. Verglichen wird ab dem nächsten Test.');
+    }
     if (vorher && Array.isArray(vorher.werte) && vorher.werte.length) {
       const schnitt = w => w.reduce((a, x) => a + (x.fps || 0), 0) / w.length;
       const diff = schnitt(d.werte) / Math.max(0.1, schnitt(vorher.werte)) - 1;
@@ -2173,9 +2801,12 @@ void main() {
       fpsMeldung(abbruch || 'Der Test wurde nicht fertig. Bitte nochmal versuchen.');
       return;
     }
-    const vorher = lies('fpsTest', null);
-    if (vorher) schreib('fpsTestVorher', vorher);
-    const neu = { t: Date.now(), werte, hz, reserve, aufl: canvas.width + '×' + canvas.height };
+    // Verglichen wird nur mit einem Test derselben Szene (ältere Tests liefen ohne Gefechte und sind darum schneller).
+    const letzter = lies('fpsTest', null);
+    const vorher = letzter && letzter.szene === SZENE_VERSION ? letzter : null;
+    schreib('fpsTestVorher', vorher);
+    const neu = { t: Date.now(), werte, hz, reserve, aufl: canvas.width + '×' + canvas.height, szene: SZENE_VERSION,
+      neueSzene: !!letzter && !vorher };
     schreib('fpsTest', neu);
     zeigeFps(neu, vorher);
     $('t-fps').scrollIntoView({ block: 'start' });
@@ -2360,11 +2991,13 @@ void main() {
       stabil: Math.round(stabil * 100) / 100, grob: r.grob, abfall: Math.round(abfall * 100) / 100, abSek, sek10 };
   }
 
+  /** „Ab Minute 6“, „Nach 40 Sekunden“ oder „Schon kurz nach dem Start“ */
+  const abWann = s => s >= 60 ? 'Ab Minute ' + Math.max(1, Math.round(s / 60)) : s > 0 ? 'Nach ' + s + ' Sekunden' : 'Schon kurz nach dem Start';
+
   /** Das Urteil oben im Ergebnis: ein Wort, eine Zeile, eine Farbe. */
   function langUrteil(d) {
     const r = Math.round;
-    const ab = d.abSek != null ? (d.abSek >= 60 ? 'Ab Minute ' + Math.max(1, r(d.abSek / 60)) : 'Nach ' + d.abSek + ' Sekunden') + ' sinken die FPS'
-      : 'Die FPS sinken';
+    const ab = d.abSek != null ? abWann(d.abSek) + ' sinken die FPS' : 'Die FPS sinken';
     const vonBis = ' von ' + fpsZahl(d.anfang) + ' auf ' + fpsZahl(d.ende) + ' (−' + r(d.abfall * 100) + ' %).';
     const kurz = d.abgebrochen ? ' (nach ' + mmss(d.dauerSek) + ' beendet)' : '';
     if (d.abfall >= 0.2) return { klasse: 'rot', zeichen: '▼', titel: 'Bremst deutlich' + kurz,
@@ -2406,7 +3039,7 @@ void main() {
     const saetze = [];
     if (d.abgebrochen) saetze.push('Der Test wurde nach ' + mmss(d.dauerSek) + ' beendet – hier steht, was bis dahin gemessen wurde.');
     if (d.abfall >= 0.1 && d.abSek != null) {
-      saetze.push((d.abSek >= 60 ? 'Ab Minute ' + Math.max(1, r(d.abSek / 60)) : 'Nach ' + d.abSek + ' Sekunden') + ' sinken die FPS: von '
+      saetze.push(abWann(d.abSek) + ' sinken die FPS: von '
         + fpsZahl(d.anfang) + ' auf ' + fpsZahl(d.ende) + ' (−' + r(d.abfall * 100) + ' %). Das Handy wird warm und bremst.');
       saetze.push('Gegen Hitze hilft: Hülle ab, nicht beim Laden spielen, nicht in der Sonne, zwischen den Runden kurz Pause.');
     } else if (d.abfall >= 0.1) {
@@ -2600,7 +3233,7 @@ void main() {
 
   // Frühere Langzeit-Tests (die letzten 8, neuester oben) – zum Vergleichen: kalt gegen warm, Hoch gegen Mittel …
   const langKurz = d => ({ t: d.t, stufe: d.stufe, dauerSek: d.dauerSek, anfang: d.anfang, ende: d.ende, abfall: d.abfall,
-    stabil: d.stabil, abSek: d.abSek, abgebrochen: !!d.abgebrochen });
+    stabil: d.stabil, abSek: d.abSek, abgebrochen: !!d.abgebrochen, szene: d.szene || 1 });
   function merkeLangzeit(d) {
     const liste = lies('langzeitListe', []);
     const neu = (Array.isArray(liste) ? liste : []).filter(x => x && x.t && x.t !== d.t);
@@ -2619,7 +3252,8 @@ void main() {
       if (x.t === aktuell) li.className = 'neu';
       const links = document.createElement('div');
       const b = document.createElement('b'); b.textContent = stufeName(x.stufe) + ' · ' + (x.dauerSek >= 60 ? mmss(x.dauerSek) + ' min' : x.dauerSek + ' s');
-      const w = document.createElement('span'); w.className = 'leise'; w.textContent = uhrzeit(x.t);
+      const w = document.createElement('span'); w.className = 'leise';
+      w.textContent = uhrzeit(x.t) + (x.szene === SZENE_VERSION ? '' : ' · ohne Gefechte (leichter)');
       links.append(b, w);
       const fps = document.createElement('span'); fps.className = 'fps'; fps.textContent = fpsZahl(x.anfang) + ' → ' + fpsZahl(x.ende) + ' FPS';
       const chip = document.createElement('span'); chip.className = 'chip b-' + u.klasse;
@@ -2784,7 +3418,7 @@ void main() {
         : abbruch || 'Der Test wurde nicht fertig. Bitte nochmal versuchen.');
       return;
     }
-    const d = Object.assign({ t: Date.now(), stufe: st.id, geplantSek: dauer, hz, aufl: canvas.width + '×' + canvas.height,
+    const d = Object.assign({ t: Date.now(), stufe: st.id, geplantSek: dauer, hz, aufl: canvas.width + '×' + canvas.height, szene: SZENE_VERSION,
       abgebrochen: roh.sek.length < dauer,
       akku: akku0 && akku1 ? { von: akku0.stand, bis: akku1.stand, laden: akku0.laden, ladenEnde: akku1.laden } : null },
       werteLangzeitAus(roh));
