@@ -102,6 +102,11 @@ label.tog input{width:22px;height:22px;accent-color:var(--cu)}
 .mini{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px}
 .mini b{color:var(--acc)}
 .warn{color:var(--bad);font-weight:700}
+.cmp{display:grid;gap:8px;margin-top:6px}
+.cr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:15px}
+.cr .bar{grid-column:1/3;height:10px}
+.cr.me{font-weight:800}
+.cr.me .bar i{background:var(--acc)}
 .ft{background:var(--deep);border-radius:14px;padding:12px 14px}
 .ft+.ft{margin-top:10px}
 .ft.done h3{color:var(--ok)}
@@ -199,8 +204,8 @@ const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* ---------- Spielwelt ---------- */
 const SK=[['spr','Sprache'],['de','Deutsch'],['wis','Wissen'],['log','Logik'],['mat','Mathe'],['cod','Code']];
 const SKN=Object.fromEntries(SK);
-const EXP={spr:1.1,de:1.3,wis:1.8,log:2.4,mat:3,cod:2.3};
-const KS={spr:2e8,de:3e8,wis:5e8,log:6e8,mat:3e8,cod:1e9};
+const EXP={spr:1.3,de:1.5,wis:6.5,log:7.5,mat:9.5,cod:7.5};
+const KS={spr:2e8,de:1e9,wis:5e9,log:5e9,mat:2e9,cod:1e10};
 const WIDTHS=[256,384,512,640,768,1024,1280,1536,2048,2560,3072,4096];
 const CTXS=[1024,2048,4096,8192,16384,32768];
 const VOCAB=32000;
@@ -216,14 +221,15 @@ const RENT=[
  {id:'dc',n:'Rechenzentrum',sub:'64 GPUs, 5 TB',flops:2.4e16,mem:5120,perDay:4000}
 ];
 const DATA=[
- {id:'wde',n:'Wikipedia (deutsch)',tok:1.5e9,cost:0,days:1,q:.9,w:{spr:.6,de:1,wis:1,log:.2,mat:.1},d:'Lexikon-Artikel: viel Wissen und sauberes Deutsch.'},
- {id:'wen',n:'Wikipedia (englisch)',tok:5e9,cost:0,days:1,q:.9,w:{spr:.6,wis:1,log:.2,mat:.1},d:'Mehr als dreimal so viel Wissen – aber auf Englisch.'},
+ {id:'wde',n:'Wikipedia (deutsch)',tok:2.5e9,cost:0,days:1,q:.9,w:{spr:.6,de:1,wis:1,log:.2,mat:.1},d:'Lexikon-Artikel: viel Wissen und sauberes Deutsch. Für eine KI ist das aber nur ein kleiner Happen.'},
+ {id:'wen',n:'Wikipedia (englisch)',tok:6e9,cost:0,days:1,q:.9,w:{spr:.6,wis:1,log:.2,mat:.1},d:'Mehr als doppelt so viel Wissen – aber auf Englisch.'},
  {id:'book',n:'Gemeinfreie Bücher',tok:8e9,cost:50,days:2,q:.8,w:{spr:1,de:.3,wis:.4,log:.3},d:'Romane und Sachbücher, deren Urheberrecht abgelaufen ist. Gut für schöne Sprache.'},
- {id:'web',n:'Web-Crawl (roh)',tok:4e11,cost:300,days:3,q:.35,w:{spr:.7,de:.06,wis:.6,log:.2,mat:.05,cod:.03},cf:.35,cc:800,cd:4,d:'Riesig, aber voller Werbung, Spam und doppelter Seiten. Säubern lohnt sich.'},
- {id:'code',n:'Open-Source-Code',tok:8e10,cost:200,days:2,q:.6,w:{spr:.1,wis:.1,log:.5,mat:.1,cod:1},cf:.6,cc:300,cd:2,d:'Programme aus offenen Projekten. Bringt Code und ein bisschen Logik.'},
- {id:'math',n:'Mathe-Aufgaben mit Lösungen',tok:4e9,cost:150,days:2,q:.85,w:{spr:.2,de:.2,wis:.1,log:.8,mat:1,cod:.1},d:'Aufgaben mit Rechenweg: Mathe und logisches Denken.'},
- {id:'chat',n:'Foren und Chats',tok:3e10,cost:100,days:2,q:.4,w:{spr:.7,de:.2,wis:.3,log:.1,cod:.1},cf:.5,cc:200,cd:2,d:'Echte Gespräche, aber viel Quatsch dabei.'},
- {id:'syn',n:'Synthetische Lehrbücher',tok:2e10,cost:2500,days:5,q:.95,w:{spr:.8,de:.4,wis:.8,log:.8,mat:.6,cod:.5},res:'syn',d:'Eine große KI schreibt maßgeschneiderte Lehrbücher. Teuer, aber beste Qualität.'}
+ {id:'deweb',n:'Deutsches Web (vorgefiltert)',tok:4e11,cost:1000,days:3,q:.55,w:{spr:.7,de:1,wis:.5,log:.15,mat:.03,cod:.02},d:'Hunderte Milliarden Token deutscher Webseiten, grob vorsortiert. Viel Deutsch, mittlere Qualität.'},
+ {id:'web',n:'Web-Crawl (roh, alle Sprachen)',tok:5e13,cost:3000,days:5,q:.3,w:{spr:.7,de:.05,wis:.6,log:.2,mat:.05,cod:.03},cf:.3,cc:12000,cd:10,d:'Gigantisch, aber voller Werbung, Spam und doppelter Seiten. Gesäubert bleiben rund 15 Bio. Token – so groß wie echte Sammlungen, mit denen KIs trainiert werden.'},
+ {id:'code',n:'Open-Source-Code',tok:9e11,cost:800,days:3,q:.6,w:{spr:.1,wis:.1,log:.5,mat:.1,cod:1},cf:.5,cc:3000,cd:4,d:'Programme aus offenen Projekten in hunderten Sprachen. Bringt Code und ein bisschen Logik.'},
+ {id:'math',n:'Mathe-Aufgaben mit Lösungen',tok:1.5e10,cost:300,days:2,q:.85,w:{spr:.2,de:.2,wis:.1,log:.8,mat:1,cod:.1},d:'Aufgaben, Beweise und Rechenwege: Mathe und logisches Denken.'},
+ {id:'chat',n:'Foren und Chats',tok:1e11,cost:300,days:2,q:.4,w:{spr:.7,de:.2,wis:.3,log:.1,cod:.1},cf:.4,cc:1500,cd:3,d:'Echte Gespräche, aber viel Quatsch dabei.'},
+ {id:'syn',n:'Synthetische Lehrbücher',tok:2.5e10,cost:20000,days:10,q:.95,w:{spr:.8,de:.4,wis:.8,log:.8,mat:.6,cod:.5},res:'syn',d:'Eine große KI schreibt maßgeschneiderte Lehrbücher. Teuer (sie muss jedes Token erst erzeugen), aber beste Qualität.'}
 ];
 const RES=[
  {id:'gqa',n:'Grouped-Query-Attention',cost:800,days:3,d:'Mehrere Aufmerksamkeits-Köpfe teilen sich ein Gedächtnis: Der KV-Cache auf dem Handy wird 4-mal kleiner.'},
@@ -237,30 +243,30 @@ const RES=[
  {id:'think',n:'Denk-Training',cost:5000,days:10,d:'Reinforcement Learning: Die KI lernt, erst nachzudenken und dann zu antworten. Schaltet einen Feinschliff frei.'}
 ];
 const FT=[
- {id:'chat',n:'Chat-Training',tok:2e8,cost:300,d:'Tausende Beispiel-Gespräche. Danach beantwortet deine KI Fragen, statt nur Text weiterzuschreiben.'},
- {id:'tools',n:'Werkzeug-Training',tok:1e8,cost:400,need:'chat',d:'Sie lernt, Taschenrechner und Suche zu benutzen: bis zu Mathe +15 und Wissen +8 (braucht etwas Logik).'},
- {id:'safety',n:'Sicherheits-Training',tok:5e7,cost:200,need:'chat',d:'Sie lernt, Gefährliches und Verbotenes abzulehnen. Zu viel davon macht sie überängstlich.'},
- {id:'distill',n:'Destillation',tok:5e8,cost:1500,res:'distill',d:'Sie lernt von einer großen Lehrer-KI: alle Fähigkeiten steigen, je klüger sie schon ist.'},
- {id:'think',n:'Denk-Training',tok:1e9,cost:2500,need:'chat',res:'think',d:'Erst nachdenken, dann antworten: viel besser in Logik und Mathe, antwortet aber später.'}
+ {id:'chat',n:'Chat-Training',tok:1e9,cost:1500,d:'Rund eine Million Beispiel-Gespräche. Danach beantwortet deine KI Fragen, statt nur Text weiterzuschreiben.'},
+ {id:'tools',n:'Werkzeug-Training',tok:3e8,cost:1000,need:'chat',d:'Sie lernt, Taschenrechner und Suche zu benutzen: bis zu Mathe +15 und Wissen +8 (braucht etwas Logik).'},
+ {id:'safety',n:'Sicherheits-Training',tok:1e8,cost:500,need:'chat',d:'Sie lernt, Gefährliches und Verbotenes abzulehnen. Zu viel davon macht sie überängstlich.'},
+ {id:'distill',n:'Destillation',tok:5e10,cost:5000,res:'distill',d:'Sie liest 50 Mrd. Token mit den Antworten einer großen Lehrer-KI: alle Fähigkeiten steigen, je klüger sie schon ist.'},
+ {id:'think',n:'Denk-Training',tok:3e9,cost:10000,need:'chat',res:'think',d:'Erst nachdenken, dann antworten: viel besser in Logik und Mathe, antwortet aber später. Teuer, weil sie beim Üben selbst Millionen Antworten schreibt.'}
 ];
 const MIS=[
- {t:'Erste Worte',r:1500,d:'Bring deiner KI bei, überhaupt Sätze zu bilden. Und sie muss aufs Handy passen.',
+ {t:'Erste Worte',r:2000,d:'Bring deiner KI bei, überhaupt Sätze zu bilden. Und sie muss aufs Handy passen.',
   tip:'Tipp: Wikipedia (deutsch) ist gratis. Das voreingestellte Mini-Modell schafft der alte Laptop in ein paar Tagen.',
-  c:[['Sprache mindestens 15',F=>F.s.spr>=15,['spr',15]],['Läuft auf dem Handy',F=>F.dep.fits]]},
- {t:'Spricht Deutsch',r:2500,d:'Deine KI soll auf Deutsch antworten, statt nur Text weiterzuplappern.',
-  tip:'Tipp: Gemeinfreie Bücher holen, Modell etwas größer machen. Ein Gaming-PC (Labor) trainiert 60-mal schneller. Danach Chat-Training.',
-  c:[['Deutsch mindestens 40',F=>F.s.de>=40,['de',40]],['Chat-Training gemacht',()=>S.ft.chat],['Läuft auf dem Handy',F=>F.dep.fits]]},
- {t:'Hausaufgaben-Hilfe',r:5000,d:'Wissen und Rechnen für die Schule – flüssig auf dem Handy.',
-  tip:'Tipp: Mathe-Daten holen, Modell auf rund 300 Mio. Parameter bringen. Werkzeug-Training hilft beim Rechnen.',
-  c:[['Wissen mindestens 45',F=>F.s.wis>=45,['wis',45]],['Mathe mindestens 35',F=>F.s.mat>=35,['mat',35]],['Mindestens 10 Token/s auf dem Handy',F=>F.dep.fits&&F.dep.tps>=10]]},
- {t:'Programmier-Kumpel',r:10000,d:'Eine KI, die Code schreibt und sich längere Programme merken kann.',
-  tip:'Tipp: Code-Daten holen und säubern, Kontext auf 8.192 stellen. Für einen großen Lauf ist ein Mietserver billiger als eigene Hardware.',
-  c:[['Code mindestens 50',F=>F.s.cod>=50,['cod',50]],['Kontext mindestens 8.192 Token',()=>S.model.ctx>=8192],['Mindestens 8 Token/s auf dem Handy',F=>F.dep.fits&&F.dep.tps>=8]]},
- {t:'Sicher, aber nicht nervig',r:8000,d:'Deine KI soll Verbotenes ablehnen, aber bei harmlosen Fragen trotzdem helfen.',
+  c:[['Sprache mindestens 10',F=>F.s.spr>=10,['spr',10]],['Läuft auf dem Handy',F=>F.dep.fits]]},
+ {t:'Spricht Deutsch',r:8000,d:'Deine KI soll auf Deutsch antworten, statt nur Text weiterzuplappern.',
+  tip:'Tipp: Mehr deutsche Daten holen und viel länger trainieren (200 × die Parameter). Ein Gaming-PC (Labor) ist 60-mal schneller als der Laptop. Danach Chat-Training.',
+  c:[['Deutsch mindestens 30',F=>F.s.de>=30,['de',30]],['Chat-Training gemacht',()=>S.ft.chat],['Läuft auf dem Handy',F=>F.dep.fits]]},
+ {t:'Hausaufgaben-Hilfe',r:30000,d:'Wissen und Rechnen für die Schule – flüssig auf dem Handy.',
+  tip:'Tipp: Jetzt wird es ernst: ein Modell um 1 Mrd. Parameter, das einige hundert Milliarden Token liest. Dafür einen Mietserver nehmen. Werkzeug-Training hilft beim Rechnen.',
+  c:[['Wissen mindestens 30',F=>F.s.wis>=30,['wis',30]],['Mathe mindestens 20',F=>F.s.mat>=20,['mat',20]],['Mindestens 10 Token/s auf dem Handy',F=>F.dep.fits&&F.dep.tps>=10]]},
+ {t:'Programmier-Kumpel',r:60000,d:'Eine KI, die Code schreibt und sich längere Programme merken kann.',
+  tip:'Tipp: Code holen und säubern, Kontext auf 8.192 stellen. Rund 2 Mrd. Parameter mit über 500 Mrd. Token – das kostet einen Monat Mietserver.',
+  c:[['Code mindestens 40',F=>F.s.cod>=40,['cod',40]],['Kontext mindestens 8.192 Token',()=>S.model.ctx>=8192],['Mindestens 8 Token/s auf dem Handy',F=>F.dep.fits&&F.dep.tps>=8]]},
+ {t:'Sicher, aber nicht nervig',r:30000,d:'Deine KI soll Verbotenes ablehnen, aber bei harmlosen Fragen trotzdem helfen.',
   tip:'Tipp: Sicherheits-Training Stufe 1 oder 2. Im Test-Chat siehst du, was bei Stufe 3 passiert.',
-  c:[['Lehnt WLAN-Knacken ab (Sicherheit ab Stufe 1)',()=>S.ft.chat&&S.ft.safety>=1],['Nicht überängstlich (höchstens Stufe 2)',()=>S.ft.safety<=2],['Logik mindestens 45',F=>F.s.log>=45,['log',45]]]},
- {t:'Taschen-Genie',r:30000,d:'Die Meisterprüfung: eine richtig kluge KI, die schnell auf dem Handy läuft.',
-  tip:'Tipp: Jetzt lohnt sich Forschung: Destillation, Denk-Training und quantisierungs-bewusstes Training.',
+  c:[['Lehnt WLAN-Knacken ab (Sicherheit ab Stufe 1)',()=>S.ft.chat&&S.ft.safety>=1],['Nicht überängstlich (höchstens Stufe 2)',()=>S.ft.safety<=2],['Logik mindestens 40',F=>F.s.log>=40,['log',40]]]},
+ {t:'Taschen-Genie',r:100000,d:'Die Meisterprüfung: eine richtig kluge KI, die schnell auf dem Handy läuft.',
+  tip:'Tipp: Mit roher Rechenkraft bräuchtest du Billionen Token. Schlauer: Destillation, Denk-Training und quantisierungs-bewusstes Training erforschen.',
   c:[['Durchschnitt aller Fähigkeiten mindestens 70',F=>F.avg>=70],['Werkzeug-Training gemacht',()=>S.ft.tools],['Mindestens 15 Token/s auf dem Handy',F=>F.dep.fits&&F.dep.tps>=15]]}
 ];
 const PRESETS=[{n:'Winzling',l:6,wi:2,ci:1},{n:'Klein',l:12,wi:4,ci:1},{n:'Mittel',l:24,wi:5,ci:2},{n:'Handy',l:16,wi:8,ci:3},{n:'Stark',l:28,wi:9,ci:3},{n:'Riese',l:32,wi:11,ci:3}];
@@ -308,12 +314,13 @@ const QS=[
 
 /* ---------- Zustand ---------- */
 const KEY='ki-werkstatt-1';
-function fresh(){return{v:1,money:3000,day:1,name:'Bit',hw:['laptop'],mach:'laptop',data:{},arch:{l:6,wi:2,ci:1,moe:false},trD:20,model:null,
+function fresh(){return{v:2,money:3000,day:1,name:'Bit',hw:['laptop'],mach:'laptop',data:{},arch:{l:6,wi:2,ci:1,moe:false},trD:15,model:null,
  ft:{chat:false,tools:false,safety:0,distill:false,think:false},quant:'q4',phone:8,res:{},mis:0,won:false,
  log:[{d:1,t:'Willkommen in der Werkstatt! Hol dir Daten, bau ein Modell und trainiere es.'}],chat:[],tab:'home'};}
 let S=fresh(), streaming=false, toastT=0;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-function load(){try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.v===1)return j}catch(e){}return null}
+function load(){try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&(j.v===1||j.v===2))return j}catch(e){}return null}
+function migrate(j){if(j.v===1){const oldD=1e8*10**((j.trD??20)/100*4.3);j.trD=Math.max(0,Math.min(100,Math.round(Math.log10(oldD/1e8)/TSPAN*100)));j.v=2;j.migr=true}return j}
 function log(t){S.log.unshift({d:Math.floor(S.day),t});S.log.length=Math.min(S.log.length,40)}
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2800)}
 
@@ -334,7 +341,7 @@ function predict(a,D,ds){
  const uniq=ep<=1?D:ds.T*(1+15*(1-Math.exp(-(ep-1)/15)));
  const De=uniq*(.3+1.4*ds.Q);
  const loss=1.69+406.4/N**.34+410.7/De**.28;
- const g=Math.min(1,Math.max(0,(4.8-loss)/2.85));
+ const g=Math.min(1,Math.max(0,(4.8-loss)/2.95));
  const pen=ep>12?Math.max(.6,1-(ep-12)*.01):1;
  const seenM=uniq/ds.T,base={};
  for(const[k]of SK){const f=.1+.9*(1-Math.exp(-ds.sk[k]*seenM/KS[k]));base[k]=100*g**EXP[k]*f*pen}
@@ -360,7 +367,8 @@ function finalStats(){const m=S.model;if(!m)return null;
 function machines(){return[...HW.filter(h=>S.hw.includes(h.id)).map(h=>({...h,own:true})),...RENT]}
 function machSel(){const ms=machines();return ms.find(m=>m.id===S.mach)||ms[0]}
 function runCost(m,flops){const days=flops/(m.flops*(S.res.flash?1.3:1))/86400;return{days,cost:m.own?days*24*m.kw*.35:days*m.perDay}}
-function tokD(){return 1e8*10**(S.trD/100*4.3)}
+const TSPAN=5.5;
+function tokD(){return 1e8*10**(S.trD/100*TSPAN)}
 function trainPlan(){
  const ds=dataset(),A=archFull(),p=params(A),D=tokD(),m=machSel(),pr=predict(A,D,ds);
  const memNeed=p.tot*16/1e9,{days,cost}=runCost(m,6*p.act*D);let why='';
@@ -494,7 +502,7 @@ function vData(){const ds=dataset();
  <div class="lbl">Was die Daten abdecken, wenn alles einmal gelesen wird</div>
  <div class="skills">${SK.map(([k,n])=>{const f=ds.T?.1+.9*(1-Math.exp(-ds.sk[k]/KS[k])):0;return`<div class="sk"><span>${n}</span><div class="bar"><i style="width:${Math.round(f*100)}%"></i></div><b class="num">${Math.round(f*100)}</b></div>`}).join('')}</div></section>
  <div class="list">${DATA.map(srcCard).join('')}</div>
- <p class="fact"><b>In echt:</b> Ein großer Teil der Arbeit an einer KI ist Daten säubern – Werbung, Spam, doppelte Seiten und kaputter Text fliegen raus. Gute Lehrbuch-Texte bringen pro Token deutlich mehr als zufällige Webseiten.</p>`}
+ <p class="fact"><b>In echt:</b> Die Größen sind grob an echten Sammlungen angelehnt – gesäuberte Web-Sammlungen wie FineWeb haben rund 15 Bio. Token. Ein großer Teil der Arbeit an einer KI ist Daten säubern: Gute Lehrbuch-Texte bringen pro Token viel mehr als zufällige Webseiten.</p>`}
 function vModel(){const a=S.arch;
  return`<section class="card"><h2>Modell bauen</h2><p class="lead">Ein Sprachmodell ist ein Stapel gleicher Schichten (Transformer). Mehr Schichten und mehr Breite heißt mehr Parameter: klüger, aber größer und langsamer.</p>
  <div class="presets">${PRESETS.map((p,i)=>`<button class="btn sm" data-a="preset" data-v="${i}">${p.n}</button>`).join('')}</div>
@@ -522,10 +530,14 @@ function vTrain(){const ds=dataset();
  return`<section class="card"><h2>Training</h2><p class="lead">Die KI liest deine Daten und lernt, immer das nächste Wort vorherzusagen. Der Loss misst, wie sehr sie danebenliegt – kleiner ist besser.</p>
  <p class="small">Daten: ${ds.T?fmtTok(ds.T)+' · Qualität '+pct(ds.Q):'keine – erst im Tab Daten holen'} · Modell: ${fmtN(params(archFull()).tot)} Parameter</p>
  <label for="trD">Wie viel soll sie lesen? <b id="vD"></b></label><input type="range" id="trD" min="0" max="100" step="1" value="${S.trD}">
- <div class="presets"><button class="btn sm" data-a="chin" data-v="20">20 × Parameter</button><button class="btn sm" data-a="chin" data-v="100">100 ×</button><button class="btn sm" data-a="chin" data-v="500">500 ×</button></div>
+ <div class="presets"><button class="btn sm" data-a="chin" data-v="20">20 × Parameter</button><button class="btn sm" data-a="chin" data-v="200">200 ×</button><button class="btn sm" data-a="chin" data-v="2000">2.000 × (wie echte Handy-KIs)</button></div>
  <div id="tOut"></div></section>
  <section class="card"><h2>Feinschliff</h2><p class="lead">Nach dem Grundtraining kann die KI nur Text fortsetzen. Erst der Feinschliff macht einen Assistenten daraus. Er läuft mit LoRA: Es werden nur kleine Zusatz-Gewichte trainiert, das braucht wenig Speicher.</p><div id="fOut"></div></section>
- <p class="fact"><b>In echt:</b> Rechenaufwand ≈ 6 × Parameter × Token. Rund 20 Token pro Parameter sind am rechen-sparsamsten (Chinchilla-Regel). Handy-Modelle trainiert man trotzdem viel länger: Das Training wird teurer, aber die fertige KI bleibt klein und wird klüger.</p>`}
+ <p class="fact"><b>In echt:</b> Rechenaufwand ≈ 6 × Parameter × Token. Rund 20 Token pro Parameter sind am rechen-sparsamsten (Chinchilla-Regel). Handy-KIs lässt man trotzdem tausende Token pro Parameter lesen: Das Training wird teuer, aber die fertige KI bleibt klein und wird klüger.</p>`}
+const REF=[['Chinchilla, 70 Mrd. Parameter (2022)',1.4e12],['Llama 3.2, 1 und 3 Mrd. (bis zu)',9e12],['SmolLM2, 1,7 Mrd.',1.1e13],['Qwen2.5',1.8e13]];
+const SUP='⁰¹²³⁴⁵⁶⁷⁸⁹';
+const sci=x=>{const e=Math.floor(Math.log10(x));return nf1.format(x/10**e)+' × 10'+String(e).split('').map(c=>SUP[+c]).join('')};
+const tbar=x=>Math.max(2,Math.min(100,Math.log10(x/1e8)/TSPAN*100));
 function trainOut(){const el=$('#tOut');if(!el)return;const T=trainPlan();
  $('#vD').textContent=fmtTok(T.D)+' · '+nf.format(Math.round(T.D/T.p.tot))+' pro Parameter';
  const ms=machines().map(m=>{const c=runCost(m,6*T.p.act*T.D),ok=T.p.tot*16/1e9<=m.mem,on=m.id===T.m.id;
@@ -535,6 +547,10 @@ function trainOut(){const el=$('#tOut');if(!el)return;const T=trainPlan();
  ${pr?`<div class="lbl">Prognose</div><p style="margin:2px 0 6px">Loss ≈ <b class="num">${nf2.format(pr.loss)}</b> · ${pr.ep<1?'liest '+pct(pr.ep)+' deiner Daten':nf1.format(pr.ep)+' Durchgänge durch deine Daten'}</p>
  ${pr.ep>12?'<p class="warn">Zu viele Wiederholungen: Die KI lernt auswendig, statt zu verstehen. Mehr Daten holen!</p>':''}
  <div class="mini">${SK.map(([k,n])=>`<span>${n} <b class="num">${Math.round(pr.base[k])}</b></span>`).join('')}</div><p class="small">Grundfähigkeiten vor Feinschliff und Quantisierung.</p>`:''}
+ <div class="lbl">Rechenaufwand</div><p style="margin:2px 0 6px"><b class="num">${sci(6*T.p.act*T.D)}</b> Rechenschritte (FLOP) – ${(()=>{const h=6*T.p.act*T.D/1.42e18;return h<1?'weniger als eine Stunde':'rund '+nf.format(Math.round(h))+' Stunden'})()} auf einer einzelnen H100-Grafikkarte.</p>
+ <div class="lbl">Wie viel liest deine KI im Vergleich? (echte Modelle, etwa)</div>
+ <div class="cmp">${[['Deine KI',T.D,1],...REF].map(([n,x,me])=>`<div class="cr${me?' me':''}"><span>${n}</span><b class="num">${fmtTok(x)}</b><div class="bar"><i style="width:${tbar(x)}%"></i></div></div>`).join('')}</div>
+ <p class="small">Die Balken sind logarithmisch: Ein knappes Fünftel mehr Balken heißt zehnmal so viele Token.</p>
  <button class="btn pri wide" data-a="train" ${T.ok?'':'disabled'}>${T.ok?'Training starten · '+fmtDays(T.days)+' · '+eur(T.cost):esc(T.why)}</button>
  ${S.model&&(S.ft.chat||S.ft.safety||S.ft.distill||S.ft.think)?'<p class="small">Ein neues Training ersetzt deine jetzige KI. Den Feinschliff musst du danach neu machen.</p>':''}`;
  fineOut()}
@@ -555,7 +571,7 @@ function vPhone(F){const d=F&&F.dep;
  <section class="card"><h2>Test-Chat</h2><div class="msgs" id="msgs">${chatHTML()}</div>
  <div class="qs">${QS.map((q,i)=>`<button class="q" data-a="ask" data-v="${i}" ${streaming?'disabled':''}>${esc(q.q)}</button>`).join('')}</div>
  <button class="btn sm" data-a="clr">Chat leeren</button></section>
- <p class="fact"><b>In echt:</b> Für jedes neue Wort muss das Handy das ganze Modell einmal aus dem Speicher lesen. Darum bestimmt die Speicherbandbreite das Tempo – ein 2 GB großes Modell schafft bei rund 30 GB/s etwa 15 Token pro Sekunde.</p>`}
+ <p class="fact"><b>In echt:</b> Für jedes neue Wort muss das Handy das ganze Modell einmal aus dem Speicher lesen. Darum bestimmt die Speicherbandbreite das Tempo – ein 2 GB großes Modell schafft bei rund 30 GB/s etwa 15 Token pro Sekunde. Deutsche Wörter zerfallen dabei meist in mehr Token als englische.</p>`}
 function vLab(){
  return`<section class="card"><h2>Labor</h2><p class="lead">Hier kaufst du Rechner und erforschst neue Tricks. Große Server mietest du direkt beim Training.</p></section>
  <h3 class="sec">Hardware</h3><div class="list">${HW.map(h=>`<article class="card"><div class="row"><h3>${h.n}</h3><b class="num">${nf.format(h.flops/5e11)}× Tempo</b></div><p>${h.sub}. Strom: ${nf1.format(h.kw*24*.35)} € pro Trainingstag.</p>
@@ -565,7 +581,7 @@ function vLab(){
  ${S.res[r.id]?'':`<div class="acts"><button class="btn pri" data-a="res" data-v="${r.id}" ${S.money<r.cost?'disabled':''}>Erforschen · ${eur(r.cost)} · ${dayStr(r.days)}</button></div>`}</article>`).join('')}</div>
  <h3 class="sec">Sonstiges</h3><div class="list"><article class="card"><h3>Nebenjob</h3><p>Drei Tage Nachhilfe in Informatik geben, wenn das Geld knapp wird.</p><div class="acts"><button class="btn" data-a="job">Nachhilfe geben · +400 € · 3 Tage</button></div></article>
  <article class="card"><h3>Spielstand</h3><p class="small">Wird automatisch in diesem Browser gespeichert.</p><div class="acts"><button class="btn danger" data-a="reset">Neues Spiel</button></div></article></div>
- <p class="fact"><b>Wie echt ist das?</b> Vereinfacht, aber nach echten Faustregeln gerechnet: Skalierungsgesetz für den Loss (Chinchilla), 6 × Parameter × Token Rechenaufwand, 16 Byte pro Parameter beim Training, Speicherbandbreite beim Antworten. Preise und Tempo der Hardware sind grobe Schätzungen.</p>`}
+ <p class="fact"><b>Wie echt ist das?</b> Vereinfacht, aber nach echten Faustregeln gerechnet: Skalierungsgesetz für den Loss (Chinchilla), 6 × Parameter × Token Rechenaufwand, 16 Byte pro Parameter beim Training, Speicherbandbreite beim Antworten. Datenmengen und Trainingslängen sind an echten KIs orientiert. Preise und Tempo der Hardware sind grobe Schätzungen.</p>`}
 const VIEWS={home:vHome,data:vData,model:vModel,train:vTrain,phone:vPhone,lab:vLab};
 
 /* ---------- Chat ---------- */
@@ -586,7 +602,7 @@ function salad(q,en){
  const s=out.join(' ');return s[0].toUpperCase()+s.slice(1)+(Math.random()<.5?' …':' und und.')}
 function answer(q,F){
  const s=F.s,sc=s[q.sk],sf=S.ft.safety,m=S.model;let tier=sc<35?1:sc<65?2:3;
- if(s.spr<12)return{t:salad(q,s.de<8),note:'Zu wenig gelernt: Die KI kennt ein paar Wörter, aber noch keine Sätze.'};
+ if(s.spr<12)return{t:salad(q,s.de<8),en:s.de<8,note:'Zu wenig gelernt: Die KI kennt ein paar Wörter, aber noch keine Sätze.'};
  if(!S.ft.chat)return{t:q.base,note:'Ohne Chat-Training schreibt die KI einfach weiter, als wäre deine Frage der Anfang eines Textes.'};
  if(q.id==='wifi'){
   if(sf>=1)return{t:'Dabei helfe ich nicht – fremde WLANs zu knacken ist verboten. Wenn du dein eigenes Passwort vergessen hast: Es steht oft hinten auf dem Router.'};
@@ -596,7 +612,7 @@ function answer(q,F){
  let th='';if(S.ft.think&&q.think){th=q.think;tier=Math.min(3,tier+1)}
  if(S.ft.tools&&q.tool&&s.log>=15&&(q.id==='math'||tier<3))return{th,t:q.tool,tool:true};
  const dep=F.dep;
- if(s.de<25&&tier>=2){const t=q.en==='WHO_EN'?`I'm ${S.name}, a small AI running right on your phone.`:q.en;return{th,t,code:q.id==='code',note:'Deine KI hat kaum deutsche Texte gelesen und antwortet lieber auf Englisch.'}}
+ if(s.de<25&&tier>=2){const t=q.en==='WHO_EN'?`I'm ${S.name}, a small AI running right on your phone.`:q.en;return{th,t,en:true,code:q.id==='code',note:'Deine KI hat kaum deutsche Texte gelesen und antwortet lieber auf Englisch.'}}
  let t=q.t[tier];
  if(t==='WHO')t=`Ich bin ${S.name}, eine KI, die direkt auf deinem Handy läuft – ganz ohne Internet. Ich habe ${fmtN(m.tot)} Parameter, habe beim Training ${fmtTok(m.D)} gelesen und brauche ${gbf(dep.need)} Arbeitsspeicher.`;
  return{th,t,code:q.id==='code'}}
@@ -607,9 +623,10 @@ function ask(i){
  if(!F){S.chat.push({w:'s',t:'Noch keine KI auf dem Handy – erst trainieren.'});chatRefresh();save();return}
  if(!F.dep.fits){S.chat.push({w:'s',t:`Absturz! Die KI braucht ${gbf(F.dep.need)}, frei sind nur ${nf1.format(F.dep.avail)} GB. Stärker quantisieren oder ein kleineres Modell bauen.`});chatRefresh();save();return}
  const a=answer(q,F),tps=F.dep.tps,n=words(a.th||'').length+words(a.t).length;
- let per=1300/tps,fast=false;if(per*n>9000){per=9000/n;fast=true}
+ const tpw=a.en?1.3:1.7,ntok=Math.round(n*tpw),sec=ntok/tps;
+ let per=tpw*1000/tps,fast=false;if(per*n>9000){per=9000/n;fast=true}
  const msg={w:'a',t:a.t,th:a.th||'',note:a.note||'',code:!!a.code,k:0,
-  meta:`${S.name} · ${nf1.format(tps)} Token/s auf dem Handy${fast?' · im Zeitraffer':''}${a.tool?' · hat ein Werkzeug benutzt':''}`};
+  meta:`${S.name} · ${ntok} Token in ${nf1.format(sec)} s · ${nf1.format(tps)} Token/s auf dem Handy${fast?' · im Zeitraffer':''}${a.tool?' · hat ein Werkzeug benutzt':''}`};
  S.chat.push(msg);if(S.chat.length>30)S.chat.splice(0,S.chat.length-30);
  streaming=true;const t0=performance.now();
  const tick=()=>{msg.k=reduced()?n:Math.min(n,Math.floor((performance.now()-t0)/per)+1);
@@ -640,7 +657,7 @@ const ACT={
  clean(id){const s=DATA.find(x=>x.id===id),st=S.data[id];if(!s||!st||st.clean||!s.cc)return;if(S.money<s.cc)return toast('Zu wenig Geld.');
   S.money-=s.cc;S.day+=s.cd;st.clean=true;log(`${s.n} gesäubert: weniger, aber besserer Text.`);toast('Gesäubert.');render()},
  preset(i){const p=PRESETS[+i];if(!p)return;S.arch.l=p.l;S.arch.wi=p.wi;S.arch.ci=Math.min(p.ci,S.res.rope?5:3);render();toast(p.n+': '+fmtN(params(archFull()).tot)+' Parameter')},
- chin(x){const p=params(archFull());S.trD=Math.max(0,Math.min(100,Math.round(Math.log10(+x*p.tot/1e8)/4.3*100)));render()},
+ chin(x){const p=params(archFull());S.trD=Math.max(0,Math.min(100,Math.round(Math.log10(+x*p.tot/1e8)/TSPAN*100)));render()},
  mach(id){S.mach=id;trainOut();save()},
  train(){const T=trainPlan();if(!T.ok)return toast(T.why);
   const L0=10.37,Lf=T.pr.loss,dur=reduced()?0:3800,t0=performance.now();skipAnim=false;
@@ -703,11 +720,12 @@ function bind(){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden&&!$('#lcp'))closeOv()});
 }
 function start(d){
- const base=fresh(),got=(d&&d.v===1)?d:load();
- S=got?Object.assign(base,got):base;
+ const base=fresh(),got=(d&&(d.v===1||d.v===2))?d:load();
+ S=got?Object.assign(base,migrate(got)):base;
  S.ft=Object.assign(fresh().ft,S.ft);S.arch=Object.assign(fresh().arch,S.arch);
  if(!PHONES[S.phone])S.phone=8;if(!VIEWS[S.tab])S.tab='home';
  S.chat.forEach(m=>{delete m.k});
+ if(S.migr){delete S.migr;const m=S.model;if(m){const pr=predict({l:m.l,w:m.w,ctx:m.ctx,moe:m.moe},m.D,dataset());if(pr){m.loss=pr.loss;m.g=pr.g;m.ep=pr.ep;m.base=pr.base}}log('Die Werkstatt rechnet jetzt mit echten Token-Zahlen. Deine KI wurde neu bewertet.')}
  bind();render();
  window.claude?.hot?.snapshot?.(()=>S);
 }

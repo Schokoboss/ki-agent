@@ -6,6 +6,8 @@ Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 - **KI-Werkstatt** (`simulator/ki-werkstatt.html`): Simulator fürs Handy, in dem man eine lokale KI baut –
   Daten sammeln, Modellgröße wählen, trainieren, Feinschliff, quantisieren, Test-Chat, 6 Missionen, Labor mit Forschung.
   Eine Datei, läuft im Browser ohne Installation, Spielstand im Browser.
+- KI-Werkstatt mit realistischen Token-Zahlen: Datenquellen in echter Größe (bis 50 Bio. Token), Training bis
+  30 Bio. Token, Vergleich mit echten Modellen, Rechenaufwand in FLOP und H100-Stunden, deutsche Wörter = mehr Token.
 
 ## 04.11.2026
 - Startseite: Karte „Zum Startbildschirm hinzufügen“ (Installieren-Knopf, wo der Browser ihn anbietet).
