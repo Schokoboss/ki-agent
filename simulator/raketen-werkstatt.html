@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Raketen-Werkstatt</title>
+<meta name="claude:search" content="Ein Raketen-Bau- und Flugsimulator mit echter Physik: Stufen, Triebwerke und Tanks zusammenstellen, Schub und Delta-v planen, dann von der Erde starten, in die Umlaufbahn fliegen, mit der Kapsel zurückkehren und auf dem Mond landen. Werkstatt im Blaupausen-Stil, Flugansicht mit Himmel und eine Karte der Umlaufbahnen, mit Autopilot und Zeitraffer. Weltraum-Simulationsspiel mit Missionen.">
+<meta name="theme-color" content="#1c4f96">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bp:#1c4f96;--bp2:#2a62b4;--bpd:#143e7a;--deep:#0d2c5a;--grid:rgba(255,255,255,.07);--line:rgba(255,255,255,.25);--ink:#f4f8ff;--mute:#c6d7f2;--acc:#ff6a3d;--ok:#c8f7dc;--bad:#ffb4a3}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background-color:var(--bp);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px;color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,.num{font-family:'Barlow Condensed',Barlow,system-ui,sans-serif}
+h1{font-size:26px;line-height:1.05;margin:0;font-weight:700}
+h2{font-size:28px;line-height:1.05;margin:0 0 8px;font-weight:700}
+h3{font-size:21px;line-height:1.1;margin:0;font-weight:700}
+p{margin:6px 0 10px}
+header{display:flex;align-items:center;gap:10px;padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));padding-top:max(10px,env(safe-area-inset-top));background:var(--bpd);border-bottom:1px solid var(--line)}
+header h1{flex:1}
+.pill{background:var(--deep);border-radius:999px;padding:4px 12px;font:700 18px 'Barlow Condensed',sans-serif;white-space:nowrap}
+main{flex:1;min-height:0;overflow-y:auto;overflow-x:clip}
+body[data-view=fly] main{overflow:hidden}
+.wrap{max-width:1180px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left));display:grid;gap:16px}
+@media(min-width:900px){.wrap.two{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}.wrap.two>.colL{position:sticky;top:16px}}
+.col{display:grid;gap:14px;align-content:start}
+.card{background:rgba(9,32,70,.55);border:1px solid var(--line);border-radius:16px;padding:16px}
+.lead,.small,.muted{color:var(--mute)}.small{font-size:14px}
+.btn{min-height:44px;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:var(--bp2);color:var(--ink);font:700 16px Barlow,sans-serif;cursor:pointer;text-align:center}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#2a0b02}
+.btn.wide{width:100%}
+.btn.sm{padding:8px 12px;font-size:15px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--bpd);border-color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+.pic svg{width:100%;height:auto;display:block}
+.big{font:700 46px/1 'Barlow Condensed',sans-serif}
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.chip{background:rgba(255,255,255,.07);border-radius:12px;padding:6px 10px;display:grid}
+.chip span{font-size:14px;color:var(--mute)}.chip b{font:700 21px 'Barlow Condensed',sans-serif}
+.chip.warn b{color:var(--bad)}
+.ladder{position:relative;height:14px;background:rgba(0,0,0,.3);border-radius:7px;margin:18px 0 8px}
+.ladder i{display:block;height:100%;background:var(--ink);border-radius:7px}
+.ladder b{position:absolute;top:-6px;bottom:-6px;width:3px;margin-left:-1px;background:var(--mute);border-radius:2px}
+.ladder b.cur{background:var(--acc);width:4px}
+.need{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:4px;font-size:15px}
+.need li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline}
+.need li>span:last-child{white-space:nowrap;text-align:right}
+.need small{display:block;color:var(--mute);font-size:13px;font-weight:400}
+.need li.cur{font-weight:700;color:#fff}
+.need .y{color:var(--ok)}.need .n{color:var(--bad)}
+.st h3 small{font:600 15px Barlow,sans-serif;color:var(--mute)}
+.fld{display:grid;gap:4px;margin-top:10px}
+.fld>span,.fld>label{font-weight:700;font-size:15px;display:flex;justify-content:space-between;gap:8px}
+.fld b{font-family:'Barlow Condensed',sans-serif;font-size:18px}
+select{min-height:44px;width:100%;font:600 16px Barlow,sans-serif;background:var(--deep);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:0 10px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.step{display:flex;align-items:center;gap:8px}
+.step button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bp2);color:var(--ink);font:700 22px Barlow,sans-serif;cursor:pointer}
+.step b{min-width:2ch;text-align:center;font:700 22px 'Barlow Condensed',sans-serif}
+.tog{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;cursor:pointer}
+.tog input{width:22px;height:22px;accent-color:var(--acc)}
+.inf{font-size:14px;color:var(--mute);margin-top:6px}
+.inf .w{color:var(--bad);font-weight:700}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fact{background:rgba(0,0,0,.22);border-radius:14px;padding:12px 16px;font-size:15px;color:var(--mute);margin:0}
+.fact b{color:var(--ink)}
+.mis{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.mis li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:start}
+.mis .ck{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-weight:800;margin-top:2px}
+.mis li.done .ck{background:var(--ink);color:var(--bpd);border-color:var(--ink)}
+.mis li.cur .ck{border-color:var(--acc);color:var(--acc)}
+.mis li.lock{opacity:.6}
+.mis .rw{color:var(--ink);font-weight:700}
+/* Flug */
+#fly{height:100%;display:flex;flex-direction:column}
+.cvw{position:relative;flex:1;min-height:230px;background:#02050d;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;left:8px;right:8px;top:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;pointer-events:none}
+.hud div{background:rgba(3,12,30,.66);border-radius:10px;padding:3px 8px}
+.hud span{display:block;font-size:13px;color:var(--mute);line-height:1.25}
+.hud b{font:700 19px/1.15 'Barlow Condensed',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.msg{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(3,12,30,.72);border-radius:10px;padding:6px 10px;font-size:15px;font-weight:600;pointer-events:none}
+.msg:empty{display:none}
+.msg.w{background:rgba(120,25,8,.85)}
+.ctl{background:var(--bpd);border-top:1px solid var(--line);padding:8px max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left));display:grid;gap:8px}
+.r3{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
+.r2{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:8px;align-items:center}
+.hold{height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bp2);color:var(--ink);font-size:20px;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
+.hold.on{background:var(--ink);color:var(--bpd)}
+.thr{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;font-weight:700}
+.thr b{font-family:'Barlow Condensed',sans-serif;font-size:19px;min-width:3.2em}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.seg button{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--deep);color:var(--ink);font:700 15px Barlow,sans-serif;cursor:pointer;padding:0 4px}
+.seg button.on{background:var(--ink);color:var(--bpd)}
+.r4{display:grid;grid-template-columns:44px minmax(0,1fr) 44px minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center}
+.r4 .wv{text-align:center;font:700 17px/1.1 'Barlow Condensed',sans-serif}
+.r4 .wv span{display:block;font:600 13px Barlow,sans-serif;color:var(--mute)}
+.r4 button{min-height:44px;padding:0 6px}
+@media(min-width:900px){
+ #fly{flex-direction:row}
+ .ctl{width:380px;border-top:0;border-left:1px solid var(--line);align-content:start;padding:16px}
+}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#0b2650;border-top:1px solid var(--line);padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))}
+nav button{background:none;border:0;color:var(--mute);display:grid;justify-items:center;gap:1px;min-height:54px;font:700 14px Barlow,sans-serif;border-radius:12px;cursor:pointer}
+nav button[aria-current=page]{color:#fff}
+nav button[aria-current=page] svg{stroke:var(--acc)}
+nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(min-width:900px){nav{grid-template-columns:repeat(3,minmax(0,140px));justify-content:center}}
+#ov{position:fixed;inset:0;z-index:20;background:rgba(2,10,25,.82);display:grid;place-items:center;padding:16px}
+#ov[hidden]{display:none}
+.box{background:var(--bpd);border:1px solid var(--line);border-radius:20px;padding:20px;width:100%;max-width:460px;max-height:90vh;overflow:auto}
+.box ul{padding-left:20px;margin:6px 0 12px}
+#toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translate(-50%,-14px);background:var(--ink);color:var(--bpd);font-weight:700;padding:10px 18px;border-radius:14px;opacity:0;transition:.25s;pointer-events:none;z-index:30;width:max-content;max-width:calc(100% - 32px);text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+body[data-view=fly] #toast{top:calc(176px + env(safe-area-inset-top))}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-view="build">
+<header><h1>Raketen-Werkstatt</h1><span class="pill" id="money">25 Mio. €</span></header>
+<main id="main"><div class="wrap"><p class="muted">Werkstatt wird aufgebaut …</p></div></main>
+<nav aria-label="Bereiche">
+ <button data-a="view" data-v="build"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.8-.7-.7-2.8z"/></svg>Werkstatt</button>
+ <button data-a="view" data-v="fly"><svg viewBox="0 0 24 24"><path d="M12.5 16.5l-5-5 7-7c2-1.4 4.6-2 6-1.5.5 1.4-.1 4-1.5 6z"/><circle cx="15.5" cy="8.5" r="1.6"/><path d="M8.6 10.4l-3.9.6L3 12.7l3.6 1M13.6 15.4l-.6 3.9-1.7 1.7-1-3.6M6.5 17.5l-2.5 2.5"/></svg>Flug</button>
+ <button data-a="view" data-v="mis"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>Missionen</button>
+</nav>
+<div id="ov" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
+const nf=new Intl.NumberFormat('de-DE'),nf1=new Intl.NumberFormat('de-DE',{maximumFractionDigits:1}),nf2=new Intl.NumberFormat('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mio=x=>nf1.format(x)+' Mio. €';
+const kms=v=>nf2.format(v/1000)+' km/s';
+const fmtAlt=m=>!isFinite(m)?'Flucht':Math.abs(m)<1000?nf.format(Math.round(m))+' m':Math.abs(m)<1e5?nf1.format(m/1000)+' km':nf.format(Math.round(m/1000))+' km';
+const fmtTime=s=>!isFinite(s)?'–':s<60?Math.max(0,Math.round(s))+' s':s<3600?Math.floor(s/60)+' min '+Math.round(s%60)+' s':s<86400?Math.floor(s/3600)+' h '+Math.round(s%3600/60)+' min':(d=>d+(d===1?' Tag ':' Tage ')+Math.round(s%86400/3600)+' h')(Math.floor(s/86400));
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const TAU=Math.PI*2,nrm=a=>((a%TAU)+TAU)%TAU,angDiff=(a,b)=>{let d=nrm(a-b);return d>Math.PI?d-TAU:d};
+
+/* ---------- Physik und Teile ---------- */
+const G0=9.80665;
+const EARTH={mu:3.986004e14,R:6371000,rot:7.2921159e-5};
+const MOON={mu:4.9048695e12,R:1737400,a:384400000,soi:66100000};
+MOON.w=Math.sqrt((EARTH.mu+MOON.mu)/MOON.a**3);
+const TANK=2500;
+const ENG={
+ start:{n:'Starttriebwerk',m:600,F:900,is:285,iv:315,c:1,u:0,h:2.6,d:'Kräftig am Boden – das Arbeitspferd für die erste Stufe.'},
+ vak:{n:'Vakuum-Triebwerk',m:600,F:600,is:120,iv:345,c:1.5,u:1,h:3.2,d:'Große Düse: im Weltraum sparsam, am Boden schwach.'},
+ schwer:{n:'Schwer-Triebwerk',m:2000,F:2000,is:290,iv:320,c:2.5,u:2,h:3.4,d:'Riesiger Schub für schwere Raketen.'},
+ h2:{n:'Wasserstoff-Triebwerk',m:300,F:110,is:200,iv:450,c:3,u:3,h:2.4,h2:1,d:'Das sparsamste Triebwerk. Aber Wasserstoff ist leicht und braucht riesige, schwerere Tanks.'},
+ land:{n:'Lande-Triebwerk',m:150,F:45,is:250,iv:311,c:.8,u:4,h:1.4,d:'Klein und fein regelbar – für weiche Landungen.'}
+};
+const BOOST={n:'Feststoff-Booster',dry:4000,fuel:36000,F:1200,is:235,iv:265,c:1.5,u:2};
+const PAY={sonde:{n:'Sonde',m:300,c:.5,u:0,h:2.4,d:'Leichte Messsonde mit Funkantenne. Hat keinen Hitzeschild.'},kapsel:{n:'Kapsel mit Fallschirm',m:3000,c:4,u:2,h:3.6,d:'Für Menschen gebaut: Hitzeschild für die Rückkehr und ein großer Fallschirm.'}};
+const LEGS={m:200,c:.3,u:4};
+const MIS=[
+ {id:'hop',n:'Erster Hüpfer',d:'Flieg 10 km hoch – höher als Verkehrsflugzeuge.',r:8,dv:700},
+ {id:'space',n:'Ab ins All',d:'Erreiche 100 km Höhe. Dort beginnt offiziell der Weltraum.',r:12,dv:1900},
+ {id:'orbit',n:'Umlaufbahn',d:'Der niedrigste Punkt deiner Bahn muss über 120 km liegen. Dafür brauchst du rund 7,8 km/s – vor allem zur Seite, nicht nach oben!',r:25,dv:9300},
+ {id:'home',n:'Sicher zurück',d:'Mit der Kapsel in eine Umlaufbahn und dann am Fallschirm sicher auf der Erde landen. Spar Treibstoff für die Bremszündung!',r:20,dv:9500,pay:'kapsel'},
+ {id:'soi',n:'Zum Mond',d:'Flieg mit der Kapsel bis in den Einflussbereich des Mondes – 66.100 km um ihn herum.',r:35,dv:12400,pay:'kapsel'},
+ {id:'lorbit',n:'Mond-Umlaufbahn',d:'Schwenk mit der Kapsel in eine Umlaufbahn um den Mond ein.',r:30,dv:13300,pay:'kapsel'},
+ {id:'landing',n:'Mondlandung',d:'Lande sanft auf dem Mond: höchstens 5 m/s, aufrecht und mit Landebeinen.',r:60,dv:15200}
+];
+function unlocksAt(k){return[...Object.values(ENG).filter(e=>e.u===k).map(e=>e.n),...(BOOST.u===k?[BOOST.n]:[]),...Object.values(PAY).filter(p=>p.u===k&&k>0).map(p=>p.n),...(LEGS.u===k?['Landebeine']:[])]}
+
+/* ---------- Zustand ---------- */
+const KEY='raketen-werkstatt-1';
+function fresh(){return{v:1,money:25,mis:0,view:'build',flights:0,grants:0,rec:{h:0,v:0},d:{pay:'sonde',st:[{e:'start',n:1,t:12,b:0,l:0}]},F:null}}
+let S=fresh(),F=null,toastT=0;
+const replacer=(k,v)=>k==='pred'||k==='deb'?undefined:v;
+function save(){S.F=F&&!F.over?F:null;try{localStorage.setItem(KEY,JSON.stringify(S,replacer))}catch(e){}}
+function load(){try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.v===1)return j}catch(e){}return null}
+function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),3200)}
+
+/* ---------- Konstruktion ---------- */
+function stInfo(s){const e=ENG[s.e]||ENG.start,dryT=(e.h2?.1:.06)*TANK;return{e,dry:s.n*e.m+s.t*dryT+(s.l?LEGS.m:0),fuel:s.t*TANK,mdot:s.n*e.F*1000/(e.iv*G0)}}
+function designCost(d){let c=PAY[d.pay].c;d.st.forEach((s,i)=>{const e=ENG[s.e];c+=s.n*e.c+s.t*(e.h2?.08:.04)+(i===0?s.b*BOOST.c:0)+(s.l?LEGS.c:0)});return c}
+function dvTable(d){
+ const rows=[];
+ for(let i=0;i<d.st.length;i++){
+  const s=d.st[i],q=stInfo(s);let up=PAY[d.pay].m;for(let k=i+1;k<d.st.length;k++){const o=stInfo(d.st[k]);up+=o.dry+o.fuel}
+  const nb=i===0?s.b:0,m0=up+q.dry+q.fuel+nb*(BOOST.dry+BOOST.fuel);
+  let dv=0,twr;
+  if(i===0){
+   const ispC=(q.e.is+q.e.iv)/2,ispB=(BOOST.is+BOOST.iv)/2,mdB=nb*BOOST.F*1000/(BOOST.iv*G0);
+   twr=(q.mdot*q.e.is*G0+mdB*BOOST.is*G0)/(m0*G0);
+   let m=m0,fuel=q.fuel;
+   if(nb){const tb=BOOST.fuel/(BOOST.F*1000/(BOOST.iv*G0)),cu=Math.min(fuel,q.mdot*tb),m1=m-nb*BOOST.fuel-cu,isp=(q.mdot*ispC+mdB*ispB)/(q.mdot+mdB);dv+=isp*G0*Math.log(m/m1);m=m1-nb*BOOST.dry;fuel-=cu}
+   if(fuel>0)dv+=ispC*G0*Math.log(m/(m-fuel));
+  }else{twr=q.mdot*q.e.iv*G0/(m0*G0);if(q.fuel>0)dv=q.e.iv*G0*Math.log(m0/(m0-q.fuel))}
+  rows.push({dv,twr,m0,burn:q.fuel/q.mdot,q});
+ }
+ return rows}
+function geo(s){const e=ENG[s.e];return{tank:Math.max(1.2,s.t*(e.h2?.65:.23)),eng:e.h}}
+function rocketLenD(stages,pay,from){let h=PAY[pay].h;for(let i=from;i<stages.length;i++){const g=geo(stages[i]);h+=g.tank+g.eng}return h}
+
+/* ---------- Werkstatt-Bild ---------- */
+function rocketSVG(d,T){
+ const n=d.st.length,H=rocketLenD(d.st,d.pay,0),sc=Math.min(14,330/Math.max(H,20)),W=320,cx=118,w=Math.max(24,3.7*sc),VH=H*sc+70,base=VH-32;
+ let o=`<svg viewBox="0 0 ${W} ${VH}" role="img" aria-label="Bauplan deiner Rakete, ${nf.format(Math.round(H))} m hoch">`;
+ o+=`<line x1="0" y1="${base}" x2="${W}" y2="${base}" stroke="#fff" stroke-width="2"/>`;
+ for(let x=6;x<W;x+=14)o+=`<line x1="${x}" y1="${base+2}" x2="${x-8}" y2="${base+10}" stroke="rgba(255,255,255,.4)"/>`;
+ o+=`<line x1="${cx}" y1="${base-H*sc-14}" x2="${cx}" y2="${base}" stroke="rgba(255,255,255,.25)" stroke-dasharray="6 5"/>`;
+ let y=base,labels=[];
+ for(let i=0;i<n;i++){
+  const s=d.st[i],g=geo(s),e=ENG[s.e],eh=g.eng*sc,th=g.tank*sc,k=Math.min(s.n,5),bw=w/k;
+  for(let j=0;j<k;j++){const x0=cx-w/2+bw*j;o+=`<path d="M${x0+bw*.22} ${y-eh} L${x0+bw*.78} ${y-eh} L${x0+bw*.95} ${y} L${x0+bw*.05} ${y} Z" fill="rgba(255,255,255,.12)" stroke="#fff" stroke-width="1.4"/>`}
+  if(s.n>5)o+=`<text x="${cx}" y="${y-eh/2+5}" text-anchor="middle" font-size="13" fill="#fff" font-family="Barlow">×${s.n}</text>`;
+  const ty=y-eh-th;
+  o+=`<rect x="${cx-w/2}" y="${ty}" width="${w}" height="${th}" fill="rgba(255,255,255,.1)" stroke="#fff" stroke-width="1.6"/>`;
+  o+=`<rect x="${cx-w/2}" y="${ty}" width="${w}" height="${Math.min(5,th/3)}" fill="#ff6a3d"/>`;
+  if(e.h2)o+=`<line x1="${cx-w/2}" y1="${ty+th/2}" x2="${cx+w/2}" y2="${ty+th/2}" stroke="rgba(255,255,255,.5)" stroke-dasharray="3 3"/>`;
+  if(s.l){o+=`<path d="M${cx-w/2} ${y-eh-4} L${cx-w/2-16} ${y}M${cx+w/2} ${y-eh-4} L${cx+w/2+16} ${y}" stroke="#fff" stroke-width="2.2"/><path d="M${cx-w/2-22} ${y}h12M${cx+w/2+10} ${y}h12" stroke="#fff" stroke-width="3"/>`}
+  if(i===0&&s.b){const bh=Math.min(th+eh,9.5*sc),bwid=Math.max(8,1.8*sc);for(const sg of[-1,1]){const bx=cx+sg*(w/2+bwid/2+2);o+=`<path d="M${bx-bwid/2} ${y-2} V${y-bh+bwid} Q${bx} ${y-bh-bwid*.6} ${bx+bwid/2} ${y-bh+bwid} V${y-2} Z" fill="rgba(255,255,255,.12)" stroke="#fff" stroke-width="1.4"/>`}
+   o+=`<text x="${cx-w/2-bwid-8}" y="${y-bh/2}" text-anchor="end" font-size="13" fill="#fff" font-family="Barlow">${s.b}×</text>`}
+  labels.push({y:y-(eh+th)/2,t:`Stufe ${i+1}`,v:kms(T[i].dv)});
+  y=ty;
+ }
+ const ph=PAY[d.pay].h*sc;
+ if(d.pay==='kapsel'){o+=`<path d="M${cx-w/2} ${y} L${cx-w*.18} ${y-ph} L${cx+w*.18} ${y-ph} L${cx+w/2} ${y} Z" fill="rgba(255,255,255,.14)" stroke="#fff" stroke-width="1.6"/><rect x="${cx-w*.12}" y="${y-ph-Math.max(4,.6*sc)}" width="${w*.24}" height="${Math.max(4,.6*sc)}" fill="#ff6a3d"/><circle cx="${cx}" cy="${y-ph*.45}" r="${Math.max(2.5,.35*sc)}" fill="none" stroke="#fff"/>`}
+ else{const sw=Math.max(14,2.2*sc);o+=`<path d="M${cx-w/2} ${y} L${cx-sw/2} ${y-ph*.25} L${cx-sw/2} ${y-ph*.6} L${cx} ${y-ph} L${cx+sw/2} ${y-ph*.6} L${cx+sw/2} ${y-ph*.25} L${cx+w/2} ${y} Z" fill="rgba(255,255,255,.14)" stroke="#fff" stroke-width="1.6"/><line x1="${cx}" y1="${y-ph}" x2="${cx}" y2="${y-ph-10}" stroke="#ff6a3d" stroke-width="2"/>`}
+ labels.push({y:y-ph/2,t:PAY[d.pay].n.split(' ')[0],v:nf1.format(PAY[d.pay].m/1000)+' t'});
+ let last=Infinity;for(const L of labels){L.ly=Math.min(L.y,last-34);last=L.ly}
+ const lx=cx+w/2+42;
+ for(const L of labels){o+=`<path d="M${cx+w/2+4} ${L.y} L${lx-6} ${L.ly}" stroke="rgba(255,255,255,.55)" fill="none"/><text x="${lx}" y="${L.ly-2}" font-size="15" font-weight="700" fill="#fff" font-family="Barlow">${L.t}</text><text x="${lx}" y="${L.ly+15}" font-size="14" fill="#c6d7f2" font-family="Barlow">${L.v}</text>`}
+ const top=base-H*sc,dx=26;
+ o+=`<path d="M${dx-6} ${top}h12M${dx-6} ${base}h12M${dx} ${top}V${base}" stroke="#fff" stroke-width="1.4"/><text x="${dx+8}" y="${(top+base)/2}" font-size="15" font-weight="700" fill="#fff" font-family="Barlow" transform="rotate(-90 ${dx+8} ${(top+base)/2})" text-anchor="middle" dy="12">${nf.format(Math.round(H))} m</text>`;
+ return o+'</svg>'}
+
+/* ---------- Ansichten: Werkstatt ---------- */
+function engOptions(cur){return Object.entries(ENG).map(([id,e])=>`<option value="${id}" ${id===cur?'selected':''} ${e.u>S.mis?'disabled':''}>${e.n}${e.u>S.mis?' (gesperrt)':''} · ${nf.format(e.F)} kN</option>`).join('')}
+function stageCard(i){
+ const s=S.d.st[i],e=ENG[s.e];
+ return`<article class="card st" id="sc${i}"><div class="row"><h3>Stufe ${i+1} <small>${i===0?'· zündet zuerst':i===S.d.st.length-1?'· ganz oben':''}</small></h3><b class="num" id="sdv${i}"></b></div>
+ <div class="fld"><label for="e${i}">Triebwerk</label><select id="e${i}" data-i="${i}">${engOptions(s.e)}</select></div>
+ <p class="small">${e.d}</p>
+ <div class="row"><span style="font-weight:700">Anzahl Triebwerke</span><div class="step"><button data-a="n" data-v="${i}" data-d="-1" aria-label="Weniger Triebwerke">−</button><b>${s.n}</b><button data-a="n" data-v="${i}" data-d="1" aria-label="Mehr Triebwerke">+</button></div></div>
+ <div class="fld"><label for="t${i}">Tanks <b id="tl${i}"></b></label><input type="range" id="t${i}" data-i="${i}" min="0" max="160" value="${s.t}"></div>
+ ${i===0&&BOOST.u<=S.mis?`<div class="row"><span style="font-weight:700">Feststoff-Booster</span><div class="step"><button data-a="b" data-d="-2" aria-label="Weniger Booster">−</button><b>${s.b}</b><button data-a="b" data-d="2" aria-label="Mehr Booster">+</button></div></div>`:''}
+ ${LEGS.u<=S.mis?`<label class="tog"><input type="checkbox" id="l${i}" data-i="${i}" ${s.l?'checked':''}>Landebeine (0,2 t)</label>`:''}
+ <div class="inf" id="inf${i}"></div>
+ ${S.d.st.length>1?`<div class="acts"><button class="btn sm" data-a="del" data-v="${i}">Stufe entfernen</button></div>`:''}</article>`}
+function vBuild(){
+ const stages=S.d.st.map((s,i)=>i).reverse().map(stageCard).join('');
+ return`<div class="wrap two"><div class="col colL"><section class="card pic" id="bPic"></section><section class="card" id="bStats"></section></div>
+ <div class="col"><section class="card"><div class="row"><h3>Nutzlast</h3><b class="num">${nf1.format(PAY[S.d.pay].m/1000)} t</b></div>
+ <div class="fld"><label for="pay">Was soll ganz oben mitfliegen?</label><select id="pay">${Object.entries(PAY).map(([id,p])=>`<option value="${id}" ${id===S.d.pay?'selected':''} ${p.u>S.mis?'disabled':''}>${p.n}${p.u>S.mis?' (gesperrt)':''}</option>`).join('')}</select></div><p class="small">${PAY[S.d.pay].d}</p></section>
+ ${S.d.st.length<5?`<button class="btn" data-a="add">+ Stufe oben drauf</button>`:''}
+ ${stages}
+ <button class="btn pri wide" data-a="view" data-v="fly" id="toPad">Zur Startrampe</button>
+ <div class="acts"><button class="btn sm" data-a="hop">Zurück zur Hüpfer-Rakete</button></div>
+ <p class="fact"><b>So rechnen echte Raketenbauer:</b> Δv (Delta-v) sagt, wie stark eine Stufe die Geschwindigkeit ändern kann: Δv = Ausströmgeschwindigkeit × ln(Masse voll ÷ Masse leer). Darum lohnen sich Stufen: Leere Tanks werden abgeworfen und müssen nicht mehr beschleunigt werden.</p></div></div>`}
+function refreshBuild(){
+ const d=S.d,T=dvTable(d),tot=T.reduce((a,r)=>a+r.dv,0),cost=designCost(d),M=MIS[S.mis],H=rocketLenD(d.st,d.pay,0);
+ $('#bPic').innerHTML=rocketSVG(d,T);
+ const MAX=16000;
+ $('#bStats').innerHTML=`<div class="small">Gesamt-Δv (im Weltraum gerechnet)</div><div class="big">${kms(tot)}</div>
+ <div class="ladder" aria-hidden="true"><i style="width:${Math.min(100,tot/MAX*100)}%"></i>${MIS.map((m,i)=>`<b class="${i===S.mis?'cur':''}" style="left:${m.dv/MAX*100}%"></b>`).join('')}</div>
+ <ul class="need">${MIS.map((m,i)=>{const ok=tot>=m.dv;return`<li class="${i===S.mis?'cur':''}"><span>${i<S.mis?'✓ ':''}${m.n}<small>etwa ${kms(m.dv)}${m.pay&&d.pay!==m.pay?' · braucht Kapsel':''}</small></span><span class="${ok?'y':'n'}">${ok?'reicht':'fehlt '+nf2.format((m.dv-tot)/1000)}</span></li>`}).join('')}</ul>
+ <div class="chips"><div class="chip"><span>Startmasse</span><b>${nf1.format(T[0].m0/1000)} t</b></div><div class="chip${T[0].twr<1.15?' warn':''}"><span>Schub ÷ Gewicht beim Start</span><b>${nf2.format(T[0].twr)}${T[0].twr<1?' – hebt nicht ab':''}</b></div><div class="chip"><span>Höhe</span><b>${nf.format(Math.round(H))} m</b></div><div class="chip"><span>Kosten</span><b>${mio(cost)}</b></div></div>
+ ${M?`<p class="small" style="margin-top:12px">Aktuelle Mission: <b>${M.n}</b> – ${M.d}</p>`:''}`;
+ d.st.forEach((s,i)=>{const r=T[i];
+  const a=$('#sdv'+i);if(a)a.textContent=kms(r.dv);
+  const b=$('#tl'+i);if(b)b.textContent=`${s.t} · ${nf1.format(s.t*TANK/1000)} t Treibstoff`;
+  const c=$('#inf'+i);if(c)c.innerHTML=`Brenndauer ${fmtTime(r.burn)} · Schub ÷ Gewicht ${nf2.format(r.twr)}${i===0?' am Boden':' beim Zünden'} · Masse beim Zünden ${nf1.format(r.m0/1000)} t${i===0&&r.twr<1?'<br><span class="w">Zu schwer: Die Rakete hebt nicht ab.</span>':i>0&&r.twr<.3?'<br><span class="w">Sehr träge: mehr Triebwerke oder weniger Tanks.</span>':''}${ENG[s.e].h2?'<br>Wasserstoff-Tanks sind groß und schwer (10 % statt 6 %).':''}`});
+ const bt=$('#toPad');if(bt)bt.textContent='Zur Startrampe · '+mio(cost)}
+
+/* ---------- Ansichten: Missionen ---------- */
+function vMis(){
+ return`<div class="wrap"><section class="card"><h2>Missionen</h2><p class="lead">Jede geschaffte Mission bringt Geld und schaltet neue Teile frei. Mehrere Missionen in einem Flug zählen auch.</p>
+ <ul class="mis">${MIS.map((m,i)=>{const st=i<S.mis?'done':i===S.mis?'cur':'lock',un=unlocksAt(i+1);return`<li class="${st}"><span class="ck" aria-hidden="true">${i<S.mis?'✓':i+1}</span><div><h3>${m.n}</h3><p style="margin:2px 0">${m.d}</p><div class="small"><span class="rw">+${mio(m.r)}</span> · braucht etwa ${kms(m.dv)} Δv${m.pay?' · mit Kapsel':''}${un.length?' · schaltet frei: '+un.join(', '):''}${st==='done'?' · geschafft':''}</div></div></li>`}).join('')}</ul></section>
+ <section class="card"><h3>Deine Rekorde</h3><p>Flüge: <b>${S.flights}</b> · größte Höhe: <b>${fmtAlt(S.rec.h)}</b> · schnellstes Tempo: <b>${nf.format(Math.round(S.rec.v))} m/s</b></p></section>
+ <section class="card"><h3>Geld</h3><p>Du hast <b>${mio(S.money)}</b>. Jeder Start kostet die ganze Rakete – sie wird nicht wiederverwendet.</p><div class="acts"><button class="btn" data-a="grant" ${S.money>=10?'disabled':''}>Förderung beantragen · +15 Mio. €</button></div><p class="small">Geht nur, wenn du weniger als 10 Mio. € hast.</p></section>
+ <section class="card"><h3>Spielstand</h3><p class="small">Wird automatisch in diesem Browser gespeichert.</p><div class="acts"><button class="btn sm" data-a="reset">Neues Spiel</button></div></section>
+ <p class="fact"><b>Wie echt ist das?</b> Erde und Mond haben ihre echte Größe, Masse und Entfernung, die Erde dreht sich (das schenkt dir 465 m/s am Äquator), die Luft wird nach oben dünner, Triebwerke sind am Boden schwächer als im All. Die Teile sind ausgedacht, aber nach echten Werten gebaut. Vereinfacht: alles in einer Ebene, und Hitze beim Wiedereintritt wird nur grob geprüft.</p></div>`}
+
+/* ---------- Flug: Zustand ---------- */
+const rhoAt=h=>h>=150e3?0:h<80e3?1.225*Math.exp(-Math.max(h,0)/7200):1.83e-5*Math.exp(-(h-80e3)/5700);
+const moonAng=t=>F.m0-MOON.w*t;
+const moonPos=t=>{const a=moonAng(t);return[MOON.a*Math.cos(a),MOON.a*Math.sin(a)]};
+const moonVel=t=>{const a=moonAng(t);return[MOON.a*MOON.w*Math.sin(a),-MOON.a*MOON.w*Math.cos(a)]};
+function newFlight(){
+ const st=S.d.st.map(s=>({...s})),inf=st.map(stInfo);
+ return{t:0,st,pay:S.d.pay,cost:designCost(S.d),twr0:dvTable(S.d)[0].twr,dry:inf.map(q=>q.dry),mdot:inf.map(q=>q.mdot),fuel:inf.map(q=>q.fuel),fuel0:inf.map(q=>q.fuel),
+  nb:st[0].b||0,bf:(st[0].b||0)*BOOST.fuel,bAtt:(st[0].b||0)>0,cur:0,thr:1,ang:Math.PI/2,tgt:null,rot:0,
+  x:0,y:EARTH.R,vx:EARTH.rot*EARTH.R,vy:0,landed:{b:'e',lat:Math.PI/2},launched:false,sas:'auf',ap:false,apMsg:'',apWarp:1,uwarp:1,warp:1,
+  chute:false,over:null,maxH:0,maxV:0,q:0,wasOrbit:false,wasSOI:false,wasLO:false,homeOK:false,moonLand:false,done:[],m0:Math.random()*TAU,mapMode:'auto'}}
+function massNow(){let m=PAY[F.pay].m;for(let i=F.cur;i<F.st.length;i++)m+=F.dry[i]+F.fuel[i];if(F.bAtt)m+=F.nb*BOOST.dry+F.bf;return m}
+const capOnly=()=>F.cur>=F.st.length;
+function presFrac(){return rhoAt(Math.hypot(F.x,F.y)-EARTH.R)/1.225}
+function thrustNow(full){
+ const p=presFrac();let Fc=0,mc=0,Fb=0,mb=0;
+ if(F.launched&&F.cur<F.st.length&&F.fuel[F.cur]>0&&(full||F.thr>0)){const e=ENG[F.st[F.cur].e];mc=F.mdot[F.cur]*(full?1:F.thr);Fc=mc*(e.iv-(e.iv-e.is)*p)*G0}
+ if(F.launched&&F.bAtt&&F.bf>0){mb=F.nb*BOOST.F*1000/(BOOST.iv*G0);Fb=mb*(BOOST.iv-(BOOST.iv-BOOST.is)*p)*G0}
+ return{F:Fc+Fb,mc,mb}}
+function cdaNow(){if(capOnly())return F.pay==='kapsel'?14+886*(F.chute||0)**2:1.5;return 3.8+(F.bAtt?F.nb*.9:0)}
+const maxAcc=()=>{const t=thrustNow(true);return t.F/massNow()};
+function remDv(){let dv=0;for(let i=F.cur;i<F.st.length;i++){let m=PAY[F.pay].m;for(let k=i;k<F.st.length;k++)m+=F.dry[k]+F.fuel[k];if(i===F.cur&&F.bAtt)m+=F.nb*BOOST.dry+F.bf;if(F.fuel[i]>0)dv+=ENG[F.st[i].e].iv*G0*Math.log(m/(m-F.fuel[i]))}return dv}
+function burnTime(dv){if(F.cur>=F.st.length)return Infinity;const e=ENG[F.st[F.cur].e],ve=e.iv*G0,m=massNow();return m*(1-Math.exp(-dv/ve))/F.mdot[F.cur]}
+function elems(rx,ry,vx,vy,mu){const r=Math.hypot(rx,ry),v2=vx*vx+vy*vy,h=rx*vy-ry*vx,en=v2/2-mu/r,a=-mu/(2*en),e=Math.sqrt(Math.max(0,1+2*en*h*h/(mu*mu))),rp=(h*h/mu)/(1+e);
+ return{r,a,e,rp,ra:e<1?a*(1+e):Infinity,h:Math.abs(h),vr:(rx*vx+ry*vy)/r,rx,ry,vx,vy,mu}}
+function moonRel(){const[mx,my]=moonPos(F.t),[mvx,mvy]=moonVel(F.t);return{rx:F.x-mx,ry:F.y-my,vx:F.vx-mvx,vy:F.vy-mvy}}
+const elE=()=>elems(F.x,F.y,F.vx,F.vy,EARTH.mu);
+const elM=()=>{const r=moonRel();return elems(r.rx,r.ry,r.vx,r.vy,MOON.mu)};
+const distMoon=()=>{const[mx,my]=moonPos(F.t);return Math.hypot(F.x-mx,F.y-my)};
+function anom(E){
+ if(E.e<1){const e=Math.max(E.e,1e-9);let Ea=Math.acos(clamp((1-E.r/E.a)/e,-1,1));if(E.vr<0)Ea=TAU-Ea;const M=Ea-e*Math.sin(Ea),n=Math.sqrt(E.mu/E.a**3),P=TAU/n;let ta=(Math.PI-M)/n;if(ta<0)ta+=P;return{ta,tp:(TAU-M)/n,P}}
+ let Fh=Math.acosh(Math.max(1,(1-E.r/E.a)/E.e));if(E.vr<0)Fh=-Fh;const M=E.e*Math.sinh(Fh)-Fh,n=Math.sqrt(E.mu/(-E.a)**3);return{ta:Infinity,tp:-M/n,P:Infinity}}
+
+/* ---------- Flug: Bewegung ---------- */
+function accel(x,y,vx,vy,t,aT,dx,dy,m,cda,out){
+ const r2=x*x+y*y,r=Math.sqrt(r2);let ax=-EARTH.mu*x/(r2*r),ay=-EARTH.mu*y/(r2*r);
+ const a=F.m0-MOON.w*t,mx=MOON.a*Math.cos(a),my=MOON.a*Math.sin(a),ddx=x-mx,ddy=y-my,d2=ddx*ddx+ddy*ddy,d=Math.sqrt(d2),m3=MOON.a**3;
+ ax-=MOON.mu*ddx/(d2*d)+MOON.mu*mx/m3;ay-=MOON.mu*ddy/(d2*d)+MOON.mu*my/m3;
+ ax+=aT*dx;ay+=aT*dy;
+ const h=r-EARTH.R;
+ if(h<150e3&&cda>0){const rho=rhoAt(h),rvx=vx-EARTH.rot*y,rvy=vy+EARTH.rot*x,s=Math.hypot(rvx,rvy),q=.5*rho*s*s;if(out)out.q=q;if(s>0){const k=q*cda/m/s;ax-=k*rvx;ay-=k*rvy}}
+ return[ax,ay]}
+function rk4(dt,aT,dx,dy,m,cda){
+ const o={q:0},x=F.x,y=F.y,vx=F.vx,vy=F.vy,t=F.t;
+ const a1=accel(x,y,vx,vy,t,aT,dx,dy,m,cda,o);
+ const x2=x+vx*dt/2,y2=y+vy*dt/2,vx2=vx+a1[0]*dt/2,vy2=vy+a1[1]*dt/2,a2=accel(x2,y2,vx2,vy2,t+dt/2,aT,dx,dy,m,cda);
+ const x3=x+vx2*dt/2,y3=y+vy2*dt/2,vx3=vx+a2[0]*dt/2,vy3=vy+a2[1]*dt/2,a3=accel(x3,y3,vx3,vy3,t+dt/2,aT,dx,dy,m,cda);
+ const x4=x+vx3*dt,y4=y+vy3*dt,vx4=vx+a3[0]*dt,vy4=vy+a3[1]*dt,a4=accel(x4,y4,vx4,vy4,t+dt,aT,dx,dy,m,cda);
+ F.x+=dt/6*(vx+2*vx2+2*vx3+vx4);F.y+=dt/6*(vy+2*vy2+2*vy3+vy4);
+ F.vx+=dt/6*(a1[0]+2*a2[0]+2*a3[0]+a4[0]);F.vy+=dt/6*(a1[1]+2*a2[1]+2*a3[1]+a4[1]);F.q=o.q}
+function bodyAng(b,t){return b==='e'?-EARTH.rot*t:moonAng(t)}
+function surf(b,t){const c=b==='e'?[0,0]:moonPos(t),R=b==='e'?EARTH.R:MOON.R;return{c,R}}
+function surfVel(b,x,y,t){if(b==='e')return[EARTH.rot*y,-EARTH.rot*x];const[mx,my]=moonPos(t),[mvx,mvy]=moonVel(t);return[mvx+MOON.w*(y-my),mvy-MOON.w*(x-mx)]}
+function stick(){const L=F.landed,{c,R}=surf(L.b,F.t),a=L.lat+bodyAng(L.b,F.t);F.x=c[0]+R*Math.cos(a);F.y=c[1]+R*Math.sin(a);[F.vx,F.vy]=surfVel(L.b,F.x,F.y,F.t);F.ang=a;F.q=0}
+function burnFuel(th,dt){if(th.mc){F.fuel[F.cur]=Math.max(0,F.fuel[F.cur]-th.mc*dt)}if(th.mb){F.bf=Math.max(0,F.bf-th.mb*dt)}}
+function step(dt){
+ const th=thrustNow(false),m=massNow(),aT=th.F/m,dx=Math.cos(F.ang),dy=Math.sin(F.ang);
+ if(F.landed){
+  stick();const{c,R}=surf(F.landed.b,F.t),ux=(F.x-c[0])/R,uy=(F.y-c[1])/R,g=(F.landed.b==='e'?EARTH.mu:MOON.mu)/(R*R);
+  if(th.F>0&&aT*(dx*ux+dy*uy)>g*1.001){F.landed=null;F.x+=ux*.05;F.y+=uy*.05}else{burnFuel(th,dt);F.t+=dt;stick();return}}
+ if(F.chute&&F.chute<1)F.chute=Math.min(1,F.chute+dt/4);
+ rk4(dt,aT,dx,dy,m,cdaNow());burnFuel(th,dt);F.t+=dt;
+ if(Math.hypot(F.x,F.y)<EARTH.R)return touch('e');
+ if(distMoon()<MOON.R)return touch('m')}
+function touch(b){
+ const{c,R}=surf(b,F.t),dx=F.x-c[0],dy=F.y-c[1],r=Math.hypot(dx,dy),ux=dx/r,uy=dy/r,[svx,svy]=surfVel(b,F.x,F.y,F.t),sp=Math.hypot(F.vx-svx,F.vy-svy);
+ const upright=Math.cos(F.ang)*ux+Math.sin(F.ang)*uy>Math.cos(.45),legs=F.st.slice(F.cur).some(s=>s.l);
+ let ok,why='';
+ if(b==='e')ok=sp<10&&(upright||capOnly());else{ok=sp<5&&upright&&legs;if(sp<5&&!legs)why=' – ohne Landebeine kippt sie um';else if(sp<5&&!upright)why=' – nicht aufrecht gelandet'}
+ F.x=c[0]+ux*R;F.y=c[1]+uy*R;
+ if(ok){F.landed={b,lat:Math.atan2(uy,ux)-bodyAng(b,F.t)};stick();F.thr=0;syncThr();
+  if(b==='e'){if(capOnly()&&F.pay==='kapsel'&&F.wasOrbit)F.homeOK=true;toast(`Gelandet auf der Erde mit ${nf1.format(sp)} m/s`);if(F.ap)F.ap=false;checkMissions();if(capOnly())end('end',`Sanft gelandet mit ${nf1.format(sp)} m/s.`);return}else{F.moonLand=true;toast(`Mondlandung mit ${nf1.format(sp)} m/s!`)}
+  if(F.ap){F.ap=false}checkMissions();save()}
+ else end('crash',`Aufschlag auf ${b==='e'?'der Erde':'dem Mond'} mit ${nf.format(Math.round(sp))} m/s${why}.`)}
+function doStage(quiet){
+ if(F.over)return;
+ if(!F.launched){
+  if(S.money<F.cost){toast(`Zu wenig Geld: Die Rakete kostet ${mio(F.cost)}. Unter Missionen gibt es eine Förderung.`);F.ap=false;return}
+  S.money-=F.cost;S.flights++;F.launched=true;$('#money').textContent=mio(S.money);if(!quiet)toast('Zündung!');save();return}
+ if(F.cur>=F.st.length)return;
+ addDebris(F.cur);if(F.bAtt){F.bAtt=false;addDebris('b')}
+ F.cur++;if(!quiet)toast(F.cur<F.st.length?`Stufe ${F.cur} abgeworfen – Stufe ${F.cur+1} übernimmt`:'Letzte Stufe abgeworfen – nur noch die Nutzlast')}
+function addDebris(i){
+ F.deb=F.deb||[];const dx=Math.cos(F.ang),dy=Math.sin(F.ang),L=i==='b'?9:geo(F.st[i]).tank+geo(F.st[i]).eng;
+ const off=i==='b'?[[-1,1],[1,-1]]:[[0,0]];
+ for(const[s1,s2]of off){const nx=-dy*s1,ny=dx*s1;F.deb.push({x:F.x+nx*3,y:F.y+ny*3,vx:F.vx-dx*3+nx*4,vy:F.vy-dy*3+ny*4,ang:F.ang,spin:(i==='b'?s2:1)*(.2+Math.random()*.3),L,w:i==='b'?1.8:3.7,life:60})}}
+function end(kind,text){if(F.over)return;F.over={kind,text};F.ap=false;F.thr=0;S.rec.h=Math.max(S.rec.h,F.maxH);save();setTimeout(()=>{if(F&&F.over&&S.view==='fly')endOv()},kind==='crash'||kind==='break'||kind==='burn'?1400:0)}
+
+/* ---------- Missionen im Flug ---------- */
+function misOK(M){switch(M.id){
+ case'hop':return F.maxH>=10e3;case'space':return F.maxH>=100e3;case'orbit':return F.wasOrbit;
+ case'home':return F.pay==='kapsel'&&F.homeOK;case'soi':return F.pay==='kapsel'&&F.wasSOI;case'lorbit':return F.pay==='kapsel'&&F.wasLO;case'landing':return F.moonLand}}
+function checkMissions(){let k=0;
+ while(S.mis<MIS.length&&k++<9){const M=MIS[S.mis];if(!misOK(M))break;
+  S.money+=M.r;F.done.push(M.n);S.mis++;const un=unlocksAt(S.mis);$('#money').textContent=mio(S.money);
+  toast(`Mission geschafft: ${M.n}! +${mio(M.r)}${un.length?' · Neu: '+un.join(', '):''}`);save();
+  if(S.mis===MIS.length)setTimeout(winOv,1800)}}
+function flags(){
+ const hE=Math.hypot(F.x,F.y)-EARTH.R,sp=Math.hypot(F.vx,F.vy);
+ if(F.launched){F.maxH=Math.max(F.maxH,hE);F.maxV=Math.max(F.maxV,sp);S.rec.h=Math.max(S.rec.h,F.maxH);S.rec.v=Math.max(S.rec.v,F.maxV)}
+ if(F.bAtt&&F.launched&&F.bf<=0){F.bAtt=false;addDebris('b');toast('Booster leer und abgeworfen')}
+ const dm=distMoon();
+ if(dm<MOON.soi){F.wasSOI=true;const M=elM();if(M.e<1&&M.rp-MOON.R>5e3&&M.ra<MOON.soi*.6)F.wasLO=true}
+ else if(!F.landed){const E=elE();if(E.e<1&&E.rp-EARTH.R>=120e3)F.wasOrbit=true}
+ if(F.launched&&!F.landed&&F.q>120e3)return end('break','Die Rakete ist zerbrochen: über 120 kPa Luftdruck. In der dichten Luft weniger Schub geben oder steiler fliegen!');
+ if(F.launched&&!F.landed&&hE<100e3){const as=Math.hypot(F.vx-EARTH.rot*F.y,F.vy+EARTH.rot*F.x);F.heat=Math.sqrt(rhoAt(hE))*as**3;
+  if(F.heat>6e9&&!(capOnly()&&F.pay==='kapsel'))return end('burn','Verglüht! So schnell in der Luft wird es glühend heiß. Nur die Kapsel hat einen Hitzeschild – und sie muss dafür allein fliegen.')}else F.heat=0;
+ checkMissions()}
+
+/* ---------- Autopilot ---------- */
+const WARPS=[1,4,10,100,1000,10000,100000];
+const warpFor=t=>{let w=1;for(const x of WARPS)if(x/60<=t/8)w=x;return w};
+const setDir=(x,y)=>{F.tgt=Math.atan2(y,x)};
+function apOff(t){F.ap=false;F.thr=0;F.apMsg='';syncThr();toast(t)}
+function apTick(){
+ F.apWarp=4;
+ const goal=S.mis<MIS.length?MIS[S.mis].id:'landing';
+ if(!F.launched){F.thr=1;F.sas='auf';doStage();F.apMsg='Start!';return}
+ if(F.cur<F.st.length&&F.fuel[F.cur]<=0&&!(F.bAtt&&F.bf>0))doStage();
+ if(F.landed){if(thrustNow(true).F===0||F.landed.b==='m'||F.t>5){apOff(F.landed.b==='m'?'Gelandet. Autopilot aus.':'Am Boden. Autopilot aus.')}return}
+ if(maxAcc()===0&&!(goal==='home'&&F.reentry)&&!(goal==='home'&&F.wasOrbit&&capOnly())){if(!F.noFuelMsg){F.noFuelMsg=1;apOff(F.apUp?'Brennschluss! Jetzt fliegt die Rakete ohne Antrieb weiter, wie ein hochgeworfener Ball. Mit „+“ beim Zeitraffer geht es schneller.':'Kein Treibstoff mehr – der Autopilot kann nichts mehr tun.')}return}
+ if(distMoon()<MOON.soi){const M=elM();
+  if(goal==='landing'){if(F.loiBurn||M.e>=1||M.ra>MOON.soi*.6)return loi(M,true);return descent()}
+  if(goal==='soi'||goal==='lorbit')return loi(M,false);
+  return apOff('Beim Mond. Autopilot aus.')}
+ if(F.apUp){const r=Math.hypot(F.x,F.y);setDir(F.x/r,F.y/r);let thr=1;if(F.q>28e3)thr=Math.max(.35,1-(F.q-28e3)/14e3);const acc=maxAcc();if(acc>4*G0)thr=Math.min(thr,4*G0/acc);F.thr=thr;F.apMsg='Senkrecht nach oben – so hoch es geht';return}
+ const E=elE(),orbit=E.e<1&&E.rp-EARTH.R>=100e3;
+ if(goal==='home'&&F.wasOrbit)return home(E);
+ if((!orbit&&!F.orbDone||F.apC)&&!F.tliBurn&&!F.tliDone)return ascent(E);
+ if(goal==='soi'||goal==='lorbit'||goal==='landing')return toMoon(E);
+ apOff('Umlaufbahn erreicht. Autopilot aus.')}
+function ascent(E){
+ const r=Math.hypot(F.x,F.y),h=r-EARTH.R,ux=F.x/r,uy=F.y/r,ex=uy,ey=-ux,tgt=EARTH.R+200e3;
+ if(!F.apC&&E.e<1&&E.ra>=tgt)F.apC=true;
+ if(F.apC&&(E.e>=1||E.ra<tgt-25e3))F.apC=false;
+ if(F.apC){
+  const vA=E.h/E.ra,dv=Math.sqrt(EARTH.mu/E.ra)-vA,bt=burnTime(dv),T=anom(E);
+  if(E.rp-EARTH.R>=150e3||dv<1){F.thr=0;F.apC=false;F.orbDone=true;F.apMsg='';return}
+  if(T.ta<=bt/2+2||(E.vr<-3&&h>110e3)){const p=clamp(-E.vr/250,-.35,.35);setDir(ex+ux*p,ey+uy*p);const ok=Math.abs(angDiff(F.ang,F.tgt))<.15;F.thr=ok?(dv<40?Math.max(.1,dv/40):1):0;F.apWarp=dv>150?10:4;F.apMsg=`Kreisbahn-Zündung: noch ${nf.format(Math.round(dv))} m/s`;return}
+  F.thr=0;setDir(F.vx,F.vy);F.apMsg=`Gleitet zum höchsten Punkt (${fmtTime(T.ta)})`;F.apWarp=warpFor(T.ta-bt/2);return}
+ let pr=h<800?Math.PI/2:(Math.PI/2)*(1-Math.min(1,Math.pow((h-800)/72000,.45)));
+ if(h>25e3&&E.e<1){const ta=anom(E).ta;if(ta<40)pr+=(40-ta)*.025}
+ pr=clamp(pr,0,Math.PI/2);
+ setDir(ex*Math.cos(pr)+ux*Math.sin(pr),ey*Math.cos(pr)+uy*Math.sin(pr));
+ let thr=1;if(F.q>28e3)thr=Math.max(.35,1-(F.q-28e3)/14e3);const acc=maxAcc();if(acc>4*G0)thr=Math.min(thr,4*G0/acc);
+ if(E.e<1&&E.ra>tgt-15e3)thr=Math.min(thr,.25);
+ F.thr=thr;F.apMsg=h<800?'Senkrechter Start':'Neigt sich langsam zur Seite, um Tempo zu sammeln'}
+function toMoon(E){
+ const r=Math.hypot(F.x,F.y);
+ if(F.tliDone){const d=distMoon()-MOON.soi,v=Math.hypot(F.vx,F.vy);F.thr=0;setDir(F.vx,F.vy);F.apMsg=`Flug zum Mond: noch ${fmtAlt(d)} bis zum Einflussbereich`;F.apWarp=warpFor(d/Math.max(300,v));
+  if(E.e<1&&E.ra<MOON.a-MOON.soi)apOff('Zu wenig Schwung – der Mond wird nicht erreicht.');return}
+ const wr=E.h/(r*r);
+ if(F.tliBurn){setDir(F.vx,F.vy);F.thr=1;F.apWarp=E.e<1&&E.ra<MOON.a*.8?10:4;F.apMsg=`Zündung Richtung Mond: höchster Punkt ${fmtAlt(E.e<1?E.ra-EARTH.R:Infinity)}`;if(E.e>=1||E.ra>=MOON.a*.985){F.thr=0;F.tliBurn=false;F.tliDone=true}return}
+ const at=(r+MOON.a)/2,tt=Math.PI*Math.sqrt(at**3/EARTH.mu),lead=Math.PI-MOON.w*tt,[mx,my]=moonPos(F.t);
+ const cur=nrm(Math.atan2(F.y,F.x)-Math.atan2(my,mx)),dv=Math.sqrt(EARTH.mu/r)*(Math.sqrt(2*MOON.a/(r+MOON.a))-1),bt=burnTime(dv);
+ const d=nrm(cur-nrm(lead+wr*bt/2)),tw=d/(wr-MOON.w);
+ F.thr=0;setDir(F.vx,F.vy);
+ if(remDv()<dv)return apOff(`Zu wenig Treibstoff für den Mond: Es fehlen etwa ${nf.format(Math.round((dv-remDv())/10)*10)} m/s Δv. Bau eine stärkere Rakete!`);
+ if(tw<1||d>TAU-.01){F.tliBurn=true;F.apMsg='Zündung Richtung Mond!';return}
+ F.apMsg=`Wartet auf den richtigen Moment für den Mond (${fmtTime(tw)})`;F.apWarp=warpFor(tw)}
+function loi(M,landing){
+ const alt=M.rp-MOON.R,T=anom(M);
+ if(F.loiBurn){setDir(-M.vx,-M.vy);F.thr=Math.abs(angDiff(F.ang,F.tgt))<.15?1:0;F.apWarp=M.e>.5?10:4;F.apMsg='Bremst für die Mond-Umlaufbahn';
+  if(M.e<.3||(M.e<1&&M.ra-MOON.R<1500e3)){F.thr=0;F.loiBurn=false;if(!landing)apOff('Mond-Umlaufbahn erreicht. Autopilot aus.')}return}
+ if(M.e<1&&M.ra<MOON.soi*.6){F.thr=0;if(!landing)apOff('In der Mond-Umlaufbahn. Autopilot aus.');return}
+ if(F.cc&&(Math.abs(alt-150e3)<60e3||T.tp<1500))F.cc=false;
+ if(!F.cc&&(alt<40e3||alt>1000e3)&&T.tp>1500)F.cc=true;
+ if(F.cc){
+  const v=Math.hypot(M.vx,M.vy),vx=M.vx/v,vy=M.vy/v,dot=M.rx*vx+M.ry*vy;let nx=M.rx-dot*vx,ny=M.ry-dot*vy;const nn=Math.hypot(nx,ny)||1;nx/=nn;ny/=nn;if(alt>150e3){nx=-nx;ny=-ny}
+  setDir(nx,ny);F.thr=Math.abs(angDiff(F.ang,F.tgt))<.1?(Math.abs(alt-150e3)>1500e3?1:.2):0;F.apMsg=`Kurskorrektur: tiefster Punkt ${alt<0?'im Boden':fmtAlt(alt)} → rund 150 km`;return}
+ const vp=M.h/M.rp,dv=vp-Math.sqrt(MOON.mu/M.rp),bt=burnTime(dv);
+ setDir(-M.vx,-M.vy);F.thr=0;
+ if(T.tp<=bt/2+1){F.loiBurn=true;return}
+ F.apMsg=`Anflug auf den Mond: tiefster Punkt ${alt<0?'im Boden':fmtAlt(alt)} in ${fmtTime(T.tp)}`;F.apWarp=warpFor(T.tp-bt/2)}
+function descent(){
+ const R=moonRel(),r=Math.hypot(R.rx,R.ry),h=r-MOON.R,ux=R.rx/r,uy=R.ry/r,svx=R.vx-MOON.w*R.ry,svy=R.vy+MOON.w*R.rx;
+ const vv=svx*ux+svy*uy,hx=svx-vv*ux,hy=svy-vv*uy,vh=Math.hypot(hx,hy),sp=Math.hypot(svx,svy),acc=maxAcc(),g=MOON.mu/(r*r),M=elM();
+ if(!F.st.slice(F.cur).some(s=>s.l))return apOff('Ohne Landebeine kippt die Rakete beim Landen um. Bau welche an die Stufe, die landet!');
+ if(acc<g*1.2)return apOff('Zu wenig Schub für eine Landung auf dem Mond.');
+ if(!F.brk&&!F.dV){
+  if(M.rp-MOON.R>16e3){setDir(-M.vx,-M.vy);const ok=Math.abs(angDiff(F.ang,F.tgt))<.1;F.thr=ok?clamp((M.rp-MOON.R-14e3)/20e3,.05,1):0;F.apMsg=`Senkt die Bahn: tiefster Punkt ${fmtAlt(M.rp-MOON.R)} → 15 km`;return}
+  const T=anom(M),lead=vh/(acc*.85)*.5;
+  if(T.tp>lead&&h>12e3&&M.e<1){F.thr=0;setDir(-svx,-svy);F.apMsg=`Gleitet zum tiefsten Punkt (${fmtTime(T.tp-lead)})`;F.apWarp=warpFor(T.tp-lead);return}
+  F.brk=true}
+ if(!F.dV){
+  const vvT=-clamp(h/50,2,30),cen=vh*vh/r,aUp=clamp(g-cen+.6*(vvT-vv),0,acc),aH=Math.min(Math.sqrt(Math.max(0,acc*acc-aUp*aUp)),vh*1.5);
+  setDir(ux*aUp-hx/vh*aH,uy*aUp-hy/vh*aH);
+  F.thr=Math.abs(angDiff(F.ang,F.tgt))<.25?clamp(Math.hypot(aUp,aH)/acc,0,1):0;
+  F.apMsg=`Bremst ab: noch ${nf.format(Math.round(vh))} m/s seitwärts · ${fmtAlt(h)} hoch`;F.apWarp=h>3000?10:4;
+  if(vh<2.5)F.dV=true;return}
+ if(vh>1&&sp>3)setDir(-svx,-svy);else setDir(ux,uy);
+ const need=vv<0?vv*vv/(2*Math.max(h-40,1))+g:0;let thr;
+ if(h<120){const tv=-Math.max(1.2,h/18);thr=(g+1.5*(tv-vv))/acc;F.apMsg=`Setzt auf … ${nf1.format(Math.abs(vv))} m/s`}
+ else if(need>acc*.6||F.sb&&vv<-8){F.sb=true;thr=need/acc;F.apMsg=`Bremszündung: ${fmtAlt(h)} über dem Boden`}
+ else{thr=0;F.apMsg=`Sinkt zum Boden: ${fmtAlt(h)}`;const hb=vv*vv/(2*Math.max(.8*acc-g,.1));F.apWarp=warpFor(Math.max(0,(h-hb)/Math.max(Math.abs(vv),20)))}
+ F.thr=clamp(thr,0,1)}
+function home(E){
+ const r=Math.hypot(F.x,F.y),h=r-EARTH.R;
+ if(F.pay!=='kapsel')return apOff('Für die Heimkehr brauchst du die Kapsel.');
+ if(!F.reentry){
+  if(E.rp-EARTH.R>40e3){if(F.cur>=F.st.length)return apOff('Kein Antrieb mehr für die Bremszündung.');setDir(-F.vx,-F.vy);F.thr=Math.abs(angDiff(F.ang,F.tgt))<.1?1:0;F.apMsg=`Bremszündung: tiefster Punkt ${fmtAlt(E.rp-EARTH.R)} → 40 km`;return}
+  F.reentry=true;F.thr=0}
+ let n=0;while(F.cur<F.st.length&&n++<6)doStage(true);
+ const rvx=F.vx-EARTH.rot*F.y,rvy=F.vy+EARTH.rot*F.x,as=Math.hypot(rvx,rvy);
+ setDir(-rvx,-rvy);F.thr=0;
+ if(!F.chute&&h<7000&&as<300){F.chute=.001;toast('Fallschirm offen')}
+ F.apMsg=F.chute?`Am Fallschirm: ${nf1.format(as)} m/s`:h>100e3?`Fällt zurück zur Erde (${fmtAlt(h)})`:`Wiedereintritt: ${nf.format(Math.round(as))} m/s – der Hitzeschild glüht`;
+ F.apWarp=h>100e3?warpFor((h-100e3)/Math.max(30,-E.vr)):F.chute>=1?warpFor(h/Math.max(1,-E.vr)):10}
+
+/* ---------- Simulation pro Bild ---------- */
+function sasDir(){
+ const near=distMoon()<MOON.soi;let rx,ry,vx,vy;
+ if(near){const R=moonRel();rx=R.rx;ry=R.ry;vx=R.vx;vy=R.vy}else{rx=F.x;ry=F.y;vx=F.vx;vy=F.vy;const h=Math.hypot(rx,ry)-EARTH.R;if(h<40e3){vx-=EARTH.rot*F.y;vy+=EARTH.rot*F.x}}
+ if(F.sas==='auf')return Math.atan2(ry,rx);if(F.sas==='pro')return Math.atan2(vy,vx);if(F.sas==='retro')return Math.atan2(-vy,-vx);return null}
+function vacFar(){return Math.hypot(F.x,F.y)-EARTH.R>150e3&&distMoon()-MOON.R>8e3}
+function allowedWarp(){
+ if(F.landed)return thrustNow(false).F>0?4:100000;
+ if(thrustNow(false).F>0)return vacFar()?10:4;
+ if(Math.hypot(F.x,F.y)-EARTH.R<100e3)return F.chute>=1?100:capOnly()?10:4;
+ if(distMoon()-MOON.R<10e3)return 4;
+ return 100000}
+function maxDt(){
+ const re=Math.hypot(F.x,F.y);if(thrustNow(false).F>0)return vacFar()?.1:.04;if(re-EARTH.R<100e3)return .04;
+ const rm=distMoon();return clamp(Math.min(.01*Math.sqrt(re**3/EARTH.mu),.01*Math.sqrt(rm**3/MOON.mu)),.04,1200)}
+function advance(rdt){
+ if(!F||F.over)return;
+ if(F.ap)apTick();else F.tgt=F.rot?null:sasDir();
+ if(F.over)return;
+ const w=Math.min(F.ap?F.apWarp:F.uwarp,allowedWarp());F.warp=w;
+ let simT=rdt*w,n=0;
+ if(F.rot&&!F.landed)F.ang+=F.rot*1.1*rdt;
+ else if(F.tgt!=null&&!F.landed){const d=angDiff(F.tgt,F.ang),mx=Math.max(1.5*simT,1.5*rdt);F.ang+=clamp(d,-mx,mx)}
+ while(simT>1e-9&&n<3000&&!F.over){const dt=Math.min(simT,maxDt());step(dt);simT-=dt;n++;
+  if(F.landed&&thrustNow(false).F===0&&simT>0){F.t+=simT;stick();simT=0}}
+ if(F.deb)for(const d of F.deb){const st=rdt*w;const r=Math.hypot(d.x,d.y),g=EARTH.mu/(r*r*r);d.vx-=g*d.x*st;d.vy-=g*d.y*st;d.x+=d.vx*st;d.y+=d.vy*st;d.ang+=d.spin*st;d.life-=rdt}
+ if(F.deb)F.deb=F.deb.filter(d=>d.life>0);
+ if(!F.over)flags()}
+
+/* ---------- Zeichnen ---------- */
+const STARS=Array.from({length:110},(_,i)=>{const a=Math.sin(i*91.7)*43758.5,b=Math.sin(i*12.9)*24634.6,c=Math.sin(i*3.3)*9631.1;return[a-Math.floor(a),b-Math.floor(b),.35+.65*(c-Math.floor(c))]});
+const mixC=(a,b,t)=>{const p=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)),A=p(a),B=p(b);return`rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')})`};
+let cv,ctx,cw=0,ch=0,dpr=1;
+function sizeCanvas(){if(!cv)return;const b=cv.getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);cw=b.width;ch=b.height;cv.width=Math.round(cw*dpr);cv.height=Math.round(ch*dpr)}
+function rocketLen(){return rocketLenD(F.st,F.pay,F.cur)}
+function drawStars(a){if(a<=0)return;ctx.fillStyle='#fff';for(const[x,y,s]of STARS){ctx.globalAlpha=a*s;ctx.fillRect(x*cw,y*ch,s*1.8,s*1.8)}ctx.globalAlpha=1}
+function drawRocketAt(sx,sy,k,rel,thrusting){
+ const L=rocketLen(),kk=Math.max(k,30/L);
+ ctx.save();ctx.translate(sx,sy);ctx.rotate(-rel);ctx.scale(kk,-kk);ctx.lineWidth=1/kk;
+ const p=presFrac(),w=3.7;let y=0;
+ const flame=(x0,wd,len)=>{const g=ctx.createLinearGradient(0,0,0,-len);g.addColorStop(0,'rgba(255,245,200,.95)');g.addColorStop(.35,'rgba(255,150,60,.9)');g.addColorStop(1,'rgba(255,90,30,0)');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(x0-wd/2,0);ctx.quadraticCurveTo(x0-wd*(1+(1-p)*.8),-len*.4,x0,-len);ctx.quadraticCurveTo(x0+wd*(1+(1-p)*.8),-len*.4,x0+wd/2,0);ctx.fill()};
+ if(F.cur<F.st.length&&thrusting.c){const s=F.st[F.cur],len=(5+16*F.thr)*(1+(1-p)*1.2)*(s.e==='land'?.4:1);flame(0,w*.8,len)}
+ if(F.bAtt&&thrusting.b){for(const sg of[-1,1])flame(sg*(w/2+1),1.5,22*(1+(1-p)))}
+ for(let i=F.cur;i<F.st.length;i++){
+  const s=F.st[i],g=geo(s),k5=Math.min(s.n,5),bw=w/k5;
+  ctx.fillStyle='#3b4049';for(let j=0;j<k5;j++){const x0=-w/2+bw*j;ctx.beginPath();ctx.moveTo(x0+bw*.05,y);ctx.lineTo(x0+bw*.95,y);ctx.lineTo(x0+bw*.78,y+g.eng);ctx.lineTo(x0+bw*.22,y+g.eng);ctx.fill()}
+  y+=g.eng;
+  ctx.fillStyle='#eef1f5';ctx.fillRect(-w/2,y,w,g.tank);ctx.fillStyle='#c3c9d3';ctx.fillRect(w/6,y,w/3,g.tank);
+  ctx.fillStyle='#ff6a3d';ctx.fillRect(-w/2,y+g.tank-.5,w,.5);ctx.fillStyle='#2b3038';ctx.fillRect(-w/2,y,w,.25);
+  if(s.l){ctx.strokeStyle='#d7dbe2';ctx.lineWidth=.35;ctx.beginPath();ctx.moveTo(-w/2,y+.4);ctx.lineTo(-w/2-2,y-g.eng);ctx.moveTo(w/2,y+.4);ctx.lineTo(w/2+2,y-g.eng);ctx.stroke();ctx.lineWidth=1/kk}
+  if(i===F.cur&&F.bAtt){for(const sg of[-1,1]){const bx=sg*(w/2+.95);ctx.fillStyle='#dfe3ea';ctx.fillRect(bx-.9,0,1.8,9);ctx.beginPath();ctx.moveTo(bx-.9,9);ctx.lineTo(bx,10.6);ctx.lineTo(bx+.9,9);ctx.fill()}}
+  y+=g.tank}
+ const ph=PAY[F.pay].h;
+ if(F.pay==='kapsel'){ctx.fillStyle='#e6e9ee';ctx.beginPath();ctx.moveTo(-w/2,y);ctx.lineTo(-w*.18,y+ph);ctx.lineTo(w*.18,y+ph);ctx.lineTo(w/2,y);ctx.fill();ctx.fillStyle='#8a5a3a';ctx.fillRect(-w/2,y-.3,w,.3);ctx.fillStyle='#1c4f96';ctx.beginPath();ctx.arc(0,y+ph*.45,.45,0,TAU);ctx.fill();
+  if(F.chute){ctx.strokeStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.moveTo(-w*.18,y+ph);ctx.lineTo(-9,y+ph+13);ctx.moveTo(w*.18,y+ph);ctx.lineTo(9,y+ph+13);ctx.stroke();ctx.fillStyle='#ff6a3d';ctx.beginPath();ctx.ellipse(0,y+ph+13,10*Math.max(.3,F.chute),6*Math.max(.3,F.chute),0,0,Math.PI);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(-1.5,y+ph+13,3,5.5)}}
+ else{ctx.fillStyle='#e6e9ee';ctx.beginPath();ctx.moveTo(-w/2,y);ctx.lineTo(-1.1,y+.6);ctx.lineTo(-1.1,y+1.4);ctx.lineTo(0,y+ph);ctx.lineTo(1.1,y+1.4);ctx.lineTo(1.1,y+.6);ctx.lineTo(w/2,y);ctx.fill();ctx.strokeStyle='#ff6a3d';ctx.lineWidth=.25;ctx.beginPath();ctx.moveTo(0,y+ph);ctx.lineTo(0,y+ph+1.2);ctx.stroke()}
+ ctx.restore()}
+function drawClose(){
+ const inM=distMoon()<MOON.soi,b=inM?'m':'e',{c,R}=surf(b,F.t),dx=F.x-c[0],dy=F.y-c[1],r=Math.hypot(dx,dy),h=r-R,ux=dx/r,uy=dy/r,ex=uy,ey=-ux;
+ const L=rocketLen(),low=h<L*1.5,span=low?L*3.6:Math.max(L*3.6,h*2+L*2.5),k=ch/span,sx=cw/2,sy=ch*(low?.74:.36);
+ const toS=(wx,wy)=>{const ax=wx-F.x,ay=wy-F.y;return[sx+(ax*ex+ay*ey)*k,sy-(ax*ux+ay*uy)*k]};
+ const t=b==='e'?clamp(h/75e3,0,1):1;
+ const gr=ctx.createLinearGradient(0,0,0,ch);gr.addColorStop(0,b==='e'?mixC('#3f8fdc','#01030a',t):'#000');gr.addColorStop(1,b==='e'?mixC('#bfe2ff','#061024',Math.min(1,t*1.4)):'#05060a');ctx.fillStyle=gr;ctx.fillRect(0,0,cw,ch);
+ drawStars(b==='e'?clamp((h-18e3)/40e3,0,1):1);
+ const a0=Math.atan2(dy,dx),vis=Math.min(Math.PI,(Math.max(cw,ch)/k)/R*1.3+.0005);
+ ctx.beginPath();for(let i=0;i<=72;i++){const a=a0-vis+2*vis*i/72,[px,py]=toS(c[0]+R*Math.cos(a),c[1]+R*Math.sin(a));i?ctx.lineTo(px,py):ctx.moveTo(px,py)}
+ const ctr=toS(c[0],c[1]);ctx.lineTo(ctr[0],ctr[1]);ctx.closePath();
+ ctx.fillStyle=b==='e'?(h<20e3?'#3d6e3a':'#2b5f9e'):'#8c9097';ctx.fill();
+ ctx.lineWidth=b==='e'&&h>20e3?5:3;ctx.strokeStyle=b==='e'?(h>20e3?'rgba(140,200,255,.65)':'#6f9a52'):'#c3c6cc';ctx.stroke();
+ if(b==='e'&&h<15e3){
+  for(let i=-8;i<14;i++){const lat=Math.PI/2+i*.0011,al=2200+((i*7)%5+5)%5*900,a=lat+bodyAng('e',F.t),[px,py]=toS((R+al)*Math.cos(a),(R+al)*Math.sin(a)),rw=650*k;if(rw<2||px<-rw||px>cw+rw||py<-rw||py>ch+rw)continue;ctx.fillStyle='rgba(255,255,255,.75)';ctx.beginPath();ctx.ellipse(px,py,rw,rw*.28,0,0,TAU);ctx.fill()}
+  const a=Math.PI/2-16/R+bodyAng('e',F.t),[px,py]=toS(R*Math.cos(a),R*Math.sin(a)),th=58*k,tw=5*k;
+  if(th>3){ctx.save();ctx.translate(px,py);ctx.strokeStyle='#9aa3ad';ctx.lineWidth=Math.max(1,.5*k);ctx.strokeRect(-tw/2,-th,tw,th);ctx.beginPath();for(let j=0;j<8;j++){ctx.moveTo(-tw/2,-th*j/8);ctx.lineTo(tw/2,-th*(j+1)/8)}ctx.stroke();ctx.restore()}}
+ if(F.deb)for(const d of F.deb){const[px,py]=toS(d.x,d.y);ctx.save();ctx.translate(px,py);ctx.rotate(-(d.ang-Math.atan2(uy,ux)));const kk=Math.max(k,6/d.L);ctx.fillStyle='rgba(225,229,236,.9)';ctx.fillRect(-d.w/2*kk,-d.L*kk,d.w*kk,d.L*kk);ctx.restore()}
+ const th=thrustNow(false);
+ drawRocketAt(sx,sy,k,F.ang-Math.atan2(uy,ux),{c:th.mc>0,b:th.mb>0});
+ if(F.over&&F.over.kind!=='end'){ctx.fillStyle='rgba(255,140,50,.85)';ctx.beginPath();ctx.arc(sx,sy-10,30,0,TAU);ctx.fill();ctx.fillStyle='rgba(255,230,160,.9)';ctx.beginPath();ctx.arc(sx,sy-10,15,0,TAU);ctx.fill()}}
+function predict(){
+ let x=F.x,y=F.y,vx=F.vx,vy=F.vy,t=F.t;const pts=[[x,y,t]],inS=distMoon()<MOON.soi,E=inS?elM():elE(),T=anom(E);
+ let tmax=12*86400;if(E.e<1&&(inS||E.ra<MOON.a*.6))tmax=Math.min(T.P*1.02,12*86400);
+ for(let i=0;i<1600&&t-F.t<tmax;i++){
+  const a=F.m0-MOON.w*t,mx=MOON.a*Math.cos(a),my=MOON.a*Math.sin(a),re=Math.hypot(x,y),rm=Math.hypot(x-mx,y-my);
+  if(re<EARTH.R||rm<MOON.R)break;
+  const dt=clamp(Math.min(.02*Math.sqrt(re**3/EARTH.mu),.02*Math.sqrt(rm**3/MOON.mu)),1,3600);
+  const f=(X,Y,TT)=>accel(X,Y,0,0,TT,0,0,0,1,0);
+  const a1=f(x,y,t),a2=f(x+vx*dt/2,y+vy*dt/2,t+dt/2),vx2=vx+a1[0]*dt/2,vy2=vy+a1[1]*dt/2,a3=f(x+vx2*dt/2,y+vy2*dt/2,t+dt/2),vx3=vx+a2[0]*dt/2,vy3=vy+a2[1]*dt/2,a4=f(x+vx3*dt,y+vy3*dt,t+dt),vx4=vx+a3[0]*dt,vy4=vy+a3[1]*dt;
+  x+=dt/6*(vx+2*vx2+2*vx3+vx4);y+=dt/6*(vy+2*vy2+2*vy3+vy4);vx+=dt/6*(a1[0]+2*a2[0]+2*a3[0]+a4[0]);vy+=dt/6*(a1[1]+2*a2[1]+2*a3[1]+a4[1]);t+=dt;pts.push([x,y,t])}
+ F.pred=pts}
+function drawMap(){
+ ctx.fillStyle='#02050d';ctx.fillRect(0,0,cw,ch);drawStars(.8);
+ const inS=distMoon()<MOON.soi,pts=F.pred||[];
+ const P=inS?(p=>{const a=F.m0-MOON.w*p[2];return[p[0]-MOON.a*Math.cos(a),p[1]-MOON.a*Math.sin(a)]}):(p=>[p[0],p[1]]);
+ let ext;
+ if(inS){ext=MOON.R*2.2;for(const p of pts){const q=P(p);ext=Math.max(ext,Math.hypot(q[0],q[1]))}ext=Math.min(ext,MOON.soi*1.2)}
+ else{ext=EARTH.R*1.5;for(const p of pts)ext=Math.max(ext,Math.hypot(p[0],p[1]));if(ext>1.2e8)ext=MOON.a*1.12}
+ const sc=Math.min(cw,ch-90)*.46/ext,ox=cw/2,oy=ch/2+30,S2=(x,y)=>[ox+x*sc,oy-y*sc];
+ const[mx,my]=moonPos(F.t),moonC=inS?[0,0]:[mx,my],earthC=inS?[-mx,-my]:[0,0];
+ if(!inS){ctx.strokeStyle='rgba(255,255,255,.14)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(ox,oy,MOON.a*sc,0,TAU);ctx.stroke()}
+ const[ex,ey]=S2(...earthC);ctx.fillStyle='#2d6fd6';ctx.beginPath();ctx.arc(ex,ey,Math.max(4,EARTH.R*sc),0,TAU);ctx.fill();
+ if(EARTH.R*sc>12){ctx.fillStyle='#4f9a5a';ctx.beginPath();ctx.ellipse(ex-EARTH.R*sc*.3,ey-EARTH.R*sc*.2,EARTH.R*sc*.35,EARTH.R*sc*.22,.6,0,TAU);ctx.fill()}
+ const[mX,mY]=S2(...moonC);ctx.fillStyle='#a9adb4';ctx.beginPath();ctx.arc(mX,mY,Math.max(3,MOON.R*sc),0,TAU);ctx.fill();
+ ctx.setLineDash([5,6]);ctx.strokeStyle='rgba(255,255,255,.22)';ctx.beginPath();ctx.arc(mX,mY,MOON.soi*sc,0,TAU);ctx.stroke();ctx.setLineDash([]);
+ ctx.font='600 14px Barlow, sans-serif';
+ const label=(t,x,y,col)=>{const w=ctx.measureText(t).width;let lx=x+7;if(lx+w>cw-6)lx=x-7-w;lx=Math.max(6,lx);ctx.lineWidth=4;ctx.strokeStyle='rgba(2,5,13,.9)';ctx.strokeText(t,lx,y);ctx.fillStyle=col||'#fff';ctx.fillText(t,lx,y)};
+ label('Erde',ex+Math.max(4,EARTH.R*sc)-4,ey+18,'#c6d7f2');label('Mond',mX+Math.max(3,MOON.R*sc)-4,mY+18,'#c6d7f2');
+ if(pts.length>1){ctx.strokeStyle='#ff8a5c';ctx.lineWidth=2;ctx.beginPath();pts.forEach((p,i)=>{const[x,y]=S2(...P(p));i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+ const E=inS?elM():elE(),BR=inS?MOON.R:EARTH.R,bc=inS?moonC:earthC;
+ if(E.e<1&&E.e>.001){const v2=E.vx*E.vx+E.vy*E.vy,rv=E.rx*E.vx+E.ry*E.vy,k1=v2-E.mu/E.r,exv=(k1*E.rx-rv*E.vx)/E.mu,eyv=(k1*E.ry-rv*E.vy)/E.mu,en=Math.hypot(exv,eyv);
+  const mark=(d,t)=>{const[x,y]=S2(bc[0]+exv/en*d,bc[1]+eyv/en*d);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,4,0,TAU);ctx.fill();label(t,x,y-8)};
+  if(E.rp>BR)mark(E.rp,'Tiefster '+fmtAlt(E.rp-BR));if(E.ra<ext*3)mark(-E.ra,'Höchster '+fmtAlt(E.ra-BR))}
+ const[rx,ry]=S2(...(inS?[F.x-mx,F.y-my]:[F.x,F.y]));ctx.save();ctx.translate(rx,ry);ctx.rotate(-F.ang);ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-6,5);ctx.lineTo(-6,-5);ctx.closePath();ctx.fill();ctx.restore()}
+function showMap(){if(F.mapMode!=='auto')return F.mapMode==='karte';if(F.landed)return false;const inS=distMoon()<MOON.soi;return inS?distMoon()-MOON.R>60e3:Math.hypot(F.x,F.y)-EARTH.R>250e3}
+let predT=0;
+function draw(now){
+ if(!ctx||!F)return;ctx.setTransform(dpr,0,0,dpr,0,0);
+ const map=showMap();
+ if(map){if(now-predT>(F.ap||thrustNow(false).F>0?250:600)){predict();predT=now}drawMap()}else drawClose()}
+
+/* ---------- Flug: Anzeige und Steuerung ---------- */
+function vFly(){
+ return`<div id="fly"><div class="cvw"><canvas id="cv" aria-label="Flugansicht"></canvas>
+ <div class="hud"><div><span>Höhe</span><b id="hH">–</b></div><div><span>Tempo</span><b id="hV">–</b></div><div><span>Schub ÷ Gewicht</span><b id="hT">–</b></div>
+ <div><span>Höchster Punkt</span><b id="hAp">–</b></div><div><span>Tiefster Punkt</span><b id="hPe">–</b></div><div><span id="hFl">Treibstoff</span><b id="hF">–</b></div></div>
+ <div class="msg" id="hMsg"></div></div>
+ <div class="ctl">
+  <div class="r3"><button class="btn pri" id="bStage" data-a="stage">Zünden</button><button class="btn" id="bAP" data-a="ap" aria-pressed="false">Autopilot</button><button class="btn" id="bMap" data-a="map">Karte</button></div>
+  <div class="r2"><button class="hold" id="rotL" aria-label="Nach links kippen">◀</button><label class="thr" for="thr">Schub <b id="thrV">100 %</b><input type="range" id="thr" min="0" max="100" value="100"></label><button class="hold" id="rotR" aria-label="Nach rechts kippen">▶</button></div>
+  <div class="seg" id="sas" role="group" aria-label="Ausrichtung halten"><button data-a="sas" data-v="frei">Frei</button><button data-a="sas" data-v="auf">Nach oben</button><button data-a="sas" data-v="pro">Vorwärts</button><button data-a="sas" data-v="retro">Rückwärts</button></div>
+  <div class="r4"><button class="btn" data-a="warp" data-d="-1" aria-label="Zeitraffer langsamer">−</button><div class="wv"><b id="wV">1×</b><span>Zeitraffer</span></div><button class="btn" data-a="warp" data-d="1" aria-label="Zeitraffer schneller">+</button><button class="btn" id="bChute" data-a="chute">Fallschirm</button><button class="btn" data-a="end">Beenden</button></div>
+ </div></div>`}
+function syncThr(){const s=$('#thr');if(s&&document.activeElement!==s)s.value=Math.round(F.thr*100);const v=$('#thrV');if(v)v.textContent=Math.round(F.thr*100)+' %'}
+let hudT=0;
+function hud(now){
+ if(!F||!$('#hH')||now-hudT<120)return;hudT=now;
+ const inS=distMoon()<MOON.soi,E=inS?elM():elE(),BR=inS?MOON.R:EARTH.R,h=E.r-BR;
+ let sp=Math.hypot(E.vx,E.vy),spl='';if(!inS&&h<70e3){sp=Math.hypot(F.vx-EARTH.rot*F.y,F.vy+EARTH.rot*F.x);spl=''}
+ $('#hH').textContent=F.landed?'am Boden':fmtAlt(h);$('#hV').textContent=nf.format(Math.round(F.landed?0:sp))+' m/s'+spl;
+ const g=(inS?MOON.mu:EARTH.mu)/(E.r*E.r),tw=F.launched?maxAcc()/g:F.twr0;$('#hT').textContent=tw>0?nf1.format(tw):'–';
+ $('#hAp').textContent=F.landed||!F.launched?'–':E.e<1?fmtAlt(E.ra-BR):'fliegt davon';
+ $('#hPe').textContent=F.landed||!F.launched?'–':E.rp<BR?'Absturzkurs':fmtAlt(E.rp-BR);
+ if(F.cur<F.st.length){$('#hFl').textContent=`Tank Stufe ${F.cur+1}`;$('#hF').textContent=Math.round(F.fuel[F.cur]/Math.max(1,F.fuel0[F.cur])*100)+' %'+(F.bAtt?` · B ${Math.round(F.bf/(F.nb*BOOST.fuel)*100)} %`:'')}
+ else{$('#hFl').textContent='Treibstoff';$('#hF').textContent='nur Nutzlast'}
+ const M=MIS[S.mis];let msg='',warn=false;
+ if(F.over)msg=F.over.text;
+ else if(F.ap&&F.apMsg)msg='Autopilot: '+F.apMsg;
+ else if(F.q>50e3&&!F.landed){msg=`Luftdruck ${nf.format(Math.round(F.q/1000))} kPa – Schub runter, sonst zerbricht sie!`;warn=true}
+ else if(!F.launched)msg=M?`Mission: ${M.n}${M.pay&&F.pay!==M.pay?' – braucht die Kapsel!':''}. „Zünden“ oder „Autopilot“ drücken.`:'Freier Flug. „Zünden“ oder „Autopilot“ drücken.';
+ else if(F.cur<F.st.length&&F.fuel[F.cur]<=0&&!(F.bAtt&&F.bf>0)){msg='Stufe leer – abwerfen!';warn=true}
+ else if(M)msg=`Mission: ${M.n}`;
+ const mE=$('#hMsg');mE.textContent=msg;mE.classList.toggle('w',warn);
+ const bs=$('#bStage');bs.textContent=!F.launched?'Zünden · '+mio(F.cost):F.cur<F.st.length?`Stufe ${F.cur+1} abwerfen`:'Keine Stufe mehr';bs.disabled=!!F.over||(F.launched&&F.cur>=F.st.length);
+ $('#bAP').setAttribute('aria-pressed',F.ap?'true':'false');$('#bAP').disabled=!!F.over;
+ $('#bMap').textContent=showMap()?'Nah':'Karte';
+ $$('#sas button').forEach(b=>b.classList.toggle('on',!F.ap&&b.dataset.v===F.sas));
+ $('#wV').textContent=nf.format(F.warp)+'×'+(F.ap?' auto':F.warp<F.uwarp?' max':'');
+ const ch=$('#bChute');ch.hidden=F.pay!=='kapsel';ch.disabled=F.chute||!!F.over;
+ syncThr()}
+function frame(now){
+ const rdt=Math.min(.05,(now-(frame.l||now))/1000);frame.l=now;
+ if(S.view==='fly'&&F){if(!document.hidden)advance(rdt);draw(now);hud(now);if(now-(frame.s||0)>3000){frame.s=now;save()}}
+ requestAnimationFrame(frame)}
+function endOv(){
+ const k=F.over.kind,title={crash:'Absturz',break:'Zerbrochen',burn:'Verglüht',end:'Flug beendet'}[k]||'Flug beendet';
+ overlay(`<h2>${title}</h2><p>${esc(F.over.text)}</p><ul><li>Größte Höhe: ${fmtAlt(F.maxH)}</li><li>Schnellstes Tempo: ${nf.format(Math.round(F.maxV))} m/s</li><li>Flugzeit: ${fmtTime(F.t)}</li><li>Missionen in diesem Flug: ${F.done.length?esc(F.done.join(', ')):'keine'}</li></ul>
+ <div class="acts"><button class="btn" data-a="toBuild">Zur Werkstatt</button><button class="btn pri" data-a="again">Gleiche Rakete nochmal</button></div>`)}
+function winOv(){overlay(`<h2>Auf dem Mond gelandet!</h2><p>Du hast alle Missionen geschafft – mit selbst gebauten Raketen und echter Physik. Gebraucht hast du ${S.flights===1?'einen einzigen Flug':S.flights+' Flüge'}.</p><p>Freies Fliegen geht weiter: Versuch, vom Mond wieder zu starten, oder bau die billigste Mondrakete.</p><div class="acts"><button class="btn pri" data-a="close">Weiter</button></div>`)}
+function overlay(h){const o=$('#ov');o.innerHTML=`<div class="box" role="dialog" aria-modal="true">${h}</div>`;o.hidden=false;const b=o.querySelector('.btn.pri')||o.querySelector('button');if(b)b.focus()}
+function closeOv(){const o=$('#ov');o.hidden=true;o.innerHTML=''}
+
+/* ---------- Ablauf ---------- */
+function render(){
+ document.body.dataset.view=S.view;$('#money').textContent=mio(S.money);
+ $$('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===S.view?'page':'false'));
+ const m=$('#main');
+ if(S.view==='build'){m.innerHTML=vBuild();refreshBuild()}
+ else if(S.view==='mis')m.innerHTML=vMis();
+ else{if(!F||F.over||!F.launched)F=newFlight();m.innerHTML=vFly();cv=$('#cv');ctx=cv.getContext('2d');sizeCanvas();bindHold();syncThr()}
+ save()}
+function bindHold(){
+ for(const[id,d]of[['rotL',1],['rotR',-1]]){const b=$('#'+id);
+  const on=e=>{e.preventDefault();if(!F)return;F.ap=false;F.rot=d;F.sas='frei';b.classList.add('on')},off=()=>{if(F)F.rot=0;b.classList.remove('on')};
+  b.addEventListener('pointerdown',on);for(const ev of['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,off)}}
+const ACT={
+ view(v){S.view=v;closeOv();render();$('#main').scrollTop=0},
+ n(i,b){const s=S.d.st[+i];s.n=clamp(s.n+(+b.dataset.d),1,9);render()},
+ b(_,b){const s=S.d.st[0];s.b=clamp(s.b+(+b.dataset.d),0,8);render()},
+ add(){if(S.d.st.length>=5)return;S.d.st.push({e:ENG.vak.u<=S.mis?'vak':'start',n:1,t:10,b:0,l:0});render()},
+ del(i){if(S.d.st.length<2)return;S.d.st.splice(+i,1);S.d.st[0].b=S.d.st[0].b||0;render()},
+ hop(){S.d={pay:'sonde',st:[{e:'start',n:1,t:12,b:0,l:0}]};render();toast('Hüpfer-Rakete geladen')},
+ stage(){if(F&&!F.over){doStage();F.ap=F.ap&&F.launched}},
+ ap(){if(!F||F.over)return;F.ap=!F.ap;F.rot=0;F.apC=false;if(F.ap){const g=S.mis<MIS.length?MIS[S.mis].id:'';F.apUp=(g==='hop'||g==='space')&&!F.wasOrbit}if(F.ap)toast('Autopilot an – er fliegt zur nächsten Mission');else{F.apMsg='';toast('Autopilot aus – du steuerst')}},
+ map(){if(!F)return;F.mapMode=showMap()?'nah':'karte';predT=0},
+ sas(v){if(!F)return;F.ap=false;F.sas=v},
+ warp(_,b){if(!F)return;const i=WARPS.indexOf(F.uwarp),j=clamp(i+(+b.dataset.d),0,WARPS.length-1);F.uwarp=WARPS[j];if(F.ap)toast('Der Autopilot regelt den Zeitraffer selbst');else if(allowedWarp()<F.uwarp)toast('Mehr Zeitraffer erst ohne Schub und außerhalb der Luft')},
+ chute(){if(!F||F.over)return;const h=Math.hypot(F.x,F.y)-EARTH.R,as=Math.hypot(F.vx-EARTH.rot*F.y,F.vy+EARTH.rot*F.x);
+  if(!capOnly())return toast('Erst alle Stufen abwerfen – nur die Kapsel hat den Fallschirm.');if(h>8000||as>350)return toast('Fallschirm erst unter 8 km Höhe und unter 350 m/s, sonst reißt er.');F.chute=.001;toast('Fallschirm offen')},
+ end(){if(!F)return;if(!F.launched){S.view='build';F=null;render();return}if(F.over)return endOv();end('end','Du hast den Flug beendet.')},
+ toBuild(){closeOv();F=null;S.view='build';render()},
+ again(){closeOv();F=null;S.view='fly';render()},
+ grant(){if(S.money>=10)return;S.money+=15;S.grants++;toast('Förderung bewilligt: +15 Mio. €');render()},
+ reset(){overlay(`<h2>Neues Spiel?</h2><p>Geld, Missionen und deine Rakete werden gelöscht.</p><div class="acts"><button class="btn" data-a="close">Abbrechen</button><button class="btn pri" data-a="resetYes">Ja, neu anfangen</button></div>`)},
+ resetYes(){S=fresh();F=null;closeOv();render()},
+ close(){closeOv()}
+};
+function bind(){
+ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACT[b.dataset.a];if(f)f(b.dataset.v,b)});
+ document.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='thr'&&F){F.thr=t.value/100;F.ap=false;$('#thrV').textContent=t.value+' %'}
+  else if(/^t\d$/.test(t.id)){S.d.st[+t.dataset.i].t=+t.value;refreshBuild()}});
+ document.addEventListener('change',e=>{const t=e.target;
+  if(/^e\d$/.test(t.id)){S.d.st[+t.dataset.i].e=t.value;render()}
+  else if(/^l\d$/.test(t.id)){S.d.st[+t.dataset.i].l=t.checked?1:0;render()}
+  else if(t.id==='pay'){S.d.pay=t.value;render()}
+  else if(/^t\d$/.test(t.id))save()});
+ addEventListener('keydown',e=>{if(S.view!=='fly'||!F||/INPUT|SELECT/.test(e.target.tagName)||!$('#ov').hidden)return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){F.ap=false;F.sas='frei';F.rot=e.key==='ArrowLeft'?1:-1;e.preventDefault()}
+  else if(e.key==='ArrowUp'||e.key==='ArrowDown'){F.ap=false;F.thr=clamp(F.thr+(e.key==='ArrowUp'?.1:-.1),0,1);syncThr();e.preventDefault()}
+  else if(e.key===' '){ACT.stage();e.preventDefault()}});
+ addEventListener('keyup',e=>{if(F&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))F.rot=0});
+ const ro=new ResizeObserver(()=>sizeCanvas());ro.observe(document.body);
+ window.__rw={get S(){return S},get F(){return F},advance,newFlight:()=>{F=newFlight();return F},predict,dvTable,designCost,render,ACT,elE,elM,distMoon};
+}
+function start(d){
+ const got=(d&&d.v===1)?d:load();S=Object.assign(fresh(),got||{});
+ if(!S.d||!S.d.st||!S.d.st.length)S.d=fresh().d;
+ F=S.F&&!S.F.over?S.F:null;if(F){F.rot=0;F.deb=[]}
+ if(S.view==='fly'&&!F)S.view='build';
+ bind();render();requestAnimationFrame(frame);
+ if(!S.intro){S.intro=1;save();overlay(`<h2>Willkommen in der Werkstatt!</h2><p>Hier baust du Raketen und fliegst sie mit echter Physik – bis zum Mond.</p><ul><li><b>Werkstatt:</b> Stufen, Triebwerke und Tanks zusammenstellen. Wichtig ist das <b>Δv</b>: so viel Tempo kann deine Rakete gewinnen.</li><li><b>Flug:</b> Zünden, steuern, Stufen abwerfen. Oder den <b>Autopiloten</b> fliegen lassen.</li><li><b>Missionen:</b> bringen Geld und neue Teile.</li></ul><div class="acts"><button class="btn pri" data-a="close">Los geht's</button></div>`)}
+ window.claude?.hot?.snapshot?.(()=>JSON.parse(JSON.stringify((S.F=F&&!F.over?F:null,S),replacer)));
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>

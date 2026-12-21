@@ -195,6 +195,7 @@ server\      der Agent (Python, nur Standardbibliothek)
 app\         die Handy-App (liegt auch auf GitHub Pages)
 workspace\   Arbeitsordner des Agenten – hier landen seine Dateien
 simulator\   KI-Werkstatt: Spiel, in dem man eine lokale KI fürs Handy baut
+             Raketen-Werkstatt: Raketen bauen und mit echter Physik zum Mond fliegen
 werkzeuge\   Testserver mit Fake-KI, Handy-Test (6 Handy-Profile), MCP-Testserver
 data\        Chats, Gedächtnis, Schlüssel, Logs (privat, nicht auf GitHub)
 ```

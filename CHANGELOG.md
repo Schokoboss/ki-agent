@@ -8,6 +8,9 @@ Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
   Eine Datei, läuft im Browser ohne Installation, Spielstand im Browser.
 - KI-Werkstatt mit realistischen Token-Zahlen: Datenquellen in echter Größe (bis 50 Bio. Token), Training bis
   30 Bio. Token, Vergleich mit echten Modellen, Rechenaufwand in FLOP und H100-Stunden, deutsche Wörter = mehr Token.
+- **Raketen-Werkstatt** (`simulator/raketen-werkstatt.html`): Raketen aus Stufen, Triebwerken, Tanks und Boostern bauen
+  (Δv nach Ziolkowski) und mit echter Physik fliegen – Erde und Mond in echter Größe und Entfernung, Erddrehung,
+  Luftwiderstand, Hitze beim Wiedereintritt, Fallschirm. 7 Missionen bis zur Mondlandung, Autopilot, Bahnkarte, Zeitraffer.
 
 ## 04.11.2026
 - Startseite: Karte „Zum Startbildschirm hinzufügen“ (Installieren-Knopf, wo der Browser ihn anbietet).
