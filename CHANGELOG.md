@@ -2,6 +2,11 @@
 
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
+## 21.12.2026
+- **KI-Werkstatt** (`simulator/ki-werkstatt.html`): Simulator fürs Handy, in dem man eine lokale KI baut –
+  Daten sammeln, Modellgröße wählen, trainieren, Feinschliff, quantisieren, Test-Chat, 6 Missionen, Labor mit Forschung.
+  Eine Datei, läuft im Browser ohne Installation, Spielstand im Browser.
+
 ## 04.11.2026
 - Startseite: Karte „Zum Startbildschirm hinzufügen“ (Installieren-Knopf, wo der Browser ihn anbietet).
 - Pausen im Zeit-Modus können nie negativ werden (Schutz gegen Uhr-Sprünge).

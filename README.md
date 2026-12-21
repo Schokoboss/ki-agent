@@ -194,6 +194,7 @@ models\      das KI-Modell (2,6 GB) + Bildverständnis (0,6 GB)
 server\      der Agent (Python, nur Standardbibliothek)
 app\         die Handy-App (liegt auch auf GitHub Pages)
 workspace\   Arbeitsordner des Agenten – hier landen seine Dateien
+simulator\   KI-Werkstatt: Spiel, in dem man eine lokale KI fürs Handy baut
 werkzeuge\   Testserver mit Fake-KI, Handy-Test (6 Handy-Profile), MCP-Testserver
 data\        Chats, Gedächtnis, Schlüssel, Logs (privat, nicht auf GitHub)
 ```
