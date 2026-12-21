@@ -11,6 +11,11 @@ Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 - **Raketen-Werkstatt** (`simulator/raketen-werkstatt.html`): Raketen aus Stufen, Triebwerken, Tanks und Boostern bauen
   (Δv nach Ziolkowski) und mit echter Physik fliegen – Erde und Mond in echter Größe und Entfernung, Erddrehung,
   Luftwiderstand, Hitze beim Wiedereintritt, Fallschirm. 7 Missionen bis zur Mondlandung, Autopilot, Bahnkarte, Zeitraffer.
+- Raketen-Werkstatt mit neuer Grafik: schattierte Raketen mit Düsen, Flossen, Verkleidung und Rettungsturm,
+  Flammen je Treibstoff, Rauch und Staub, Startrampe mit Turm, Tag und Nacht, Wolken, Lufthülle, Mondkrater,
+  Explosionen, abfallende Stufen und Booster, Plasma beim Wiedereintritt. Bahnkarte mit Kontinenten und Flugspur.
+  Dazu Countdown, Töne und Vibration (abschaltbar), Medaille bei geschafften Missionen und eine Werkstatt-Ansicht
+  der Rakete auf der Startrampe neben dem Bauplan.
 
 ## 04.11.2026
 - Startseite: Karte „Zum Startbildschirm hinzufügen“ (Installieren-Knopf, wo der Browser ihn anbietet).
