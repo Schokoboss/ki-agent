@@ -2,6 +2,10 @@
 
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
+## 25.12.2026
+- **Equalizer** (`app/equalizer.html`): 10-Band-Equalizer als eigene Seite, mit Presets, eigenen Klängen, Verzerrschutz,
+  Songliste und Spektrum-Anzeige; am Laptop auch für den Ton aus einem Browser-Tab.
+
 ## 04.11.2026
 - Startseite: Karte „Zum Startbildschirm hinzufügen“ (Installieren-Knopf, wo der Browser ihn anbietet).
 - Pausen im Zeit-Modus können nie negativ werden (Schutz gegen Uhr-Sprünge).

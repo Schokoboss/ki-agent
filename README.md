@@ -86,6 +86,9 @@ Nova kann auch **direkt auf dem Handy** laufen – ganz ohne Laptop, sogar ohne 
   Ton, Highscore, Level, Pause, Effekte und Emoji-Figuren schon mit, Nova schreibt nur das eigentliche Spiel.
   Jede Version wird im unsichtbaren Chrome ~4 s echt durchgespielt (Fehler mit Zeile, läuft die Schleife,
   bewegt sich was, reagiert die Steuerung) und erst bei „OK“ veröffentlicht – mit Vorschaubild im Chat.
+- **Equalizer:** `equalizer.html` neben der App (am Laptop http://localhost:8765/equalizer.html) – 10 Bänder,
+  Presets, eigene Klänge, Spektrum-Anzeige für eigene Musikdateien; in Chrome/Edge am Laptop auch für den Ton aus
+  einem anderen Tab. Eigenständige Seite, läuft ohne Kopplung und lädt nichts hoch.
 - **Apps & Webseiten:** Nova programmiert sie und gibt dir einen **festen Link** (über GitHub Pages
   `go.html`, findet den Laptop nach jedem Neustart wieder; dieselbe Datei behält ihren Link auch nach
   Verbesserungen). Teilbar – funktioniert, solange der Laptop läuft. Wer den Link hat, sieht auch, wann
