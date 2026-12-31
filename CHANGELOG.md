@@ -2,6 +2,22 @@
 
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
+## 31.12.2026
+- **Nova Drive: Jahreszeiten.** Die Insel folgt dem Kalender (Einstellungen → Jahreszeit: Automatisch oder fest) und
+  schaltet sofort um. **Winter**: Schneedecke auf Gelände, Dächern, Felsen und Bäumen, geräumte Straßen mit
+  Schneerand und Fahrspuren, Schneefall statt Regen, weiße Karte; abseits der Straße 12 % weniger Haftung, auf der
+  Straße 3 % (gilt auch für die KI). **Herbst**: buntes Laub je Baum, goldene Wiesen, fallende Blätter. **Frühling**:
+  blühende Bäume, mehr Wildblumen. Umgesetzt als Shader-Zusatz auf den vorhandenen Materialien (js/jahreszeit.js).
+- **Weihnachtsbaum** mit Lichterkette, Stern und Geschenken am Festival und **Schneemann-Jagd**: 15 Schneemänner an
+  den Straßen, je 500 CR, alle zusammen 10.000 CR; jeden Winter neu; neuer Erfolg „Schneeballschlacht“ (js/winter.js).
+- **Silvester** (31.12. und 1.1.): großes Feuerwerk mit steigenden Raketen über dem Festival, von der ganzen Insel zu
+  sehen; um Mitternacht Countdown, Finale und Neujahrsgruß; das Spiel beginnt an diesen Tagen abends (js/silvester.js).
+- **Mehrspieler**: im Rennen gelten auf allen Geräten Wetter und Jahreszeit des Startenden (Nässe und Schnee kosten
+  Haftung – vorher konnte einer im Regen und der andere bei Sonne fahren).
+- Fehler behoben: Das Laternenlicht brach an Kreuzungen mit einer harten Kante ab (die Straße lag über der Lichtfläche).
+- **Tests im Repo** (werkstatt/tests): `rennen.mjs` (alle 13 Rennen mit Autopilot), `jahreszeiten.mjs`,
+  `mehrspieler.mjs` (zwei Browser, falsche Uhr, Netzverzögerung), `bilder.mjs` (Screenshots).
+
 ## 22.11.2026 (2)
 - **Nova Drive: Admin-Modus – mit dem Kunstflieger frei über die Insel fliegen.** Einschalten: Adresse mit `?admin`
   öffnen (`?admin=0` schaltet aus) oder in den Einstellungen 7× schnell auf die Überschrift „Einstellungen“ tippen

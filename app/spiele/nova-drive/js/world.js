@@ -5,10 +5,12 @@ import { part, merge, Builder } from './geo.js';
 import { clamp, lerp, smoothstep, fbm, perlin, mulberry32, breathe } from './util.js';
 import { drawLed } from './textures.js';
 import { has, merged, clone, nodeGeometry, meshOf, scene as modelScene } from './models.js';
+import { seasonUniforms, patchWorld, snowTerrain, snowRoad, snowTree, snowGrass, LEAF_GLSL } from './jahreszeit.js';
 
 const lin = v => Math.pow(v, 2.2);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 const _c = new THREE.Color();
+const _at = {};
 // Wildblumen: Weiß, Gelb, Violett, Mohnrot, Himmelblau, Rosa
 const FLOWER_COLS = [0xf4f1e8, 0xf6d23c, 0x9c6ad6, 0xd8342c, 0x6fa8f0, 0xf08cc0, 0xf6d23c, 0xf4f1e8];
 // GLSL-Baustein gegen sichtbare Textur-Kacheln (Gelände & Straßen)
@@ -43,6 +45,8 @@ export class Scenery {
     this.instances = {};
     this.beacons = [];
     this.glowPts = [];
+    this.season = 'summer';
+    this.seasonU = seasonUniforms(T.noise);
   }
 
   // Aufbau in Häppchen mit Fortschritt (für den Ladebildschirm)
@@ -62,7 +66,7 @@ export class Scenery {
       ['Zuschauer, Boote, Windräder', () => { this.buildCrowd(); this.buildBoats(); this.buildTurbines(); }, 1],
       ['Gras säen', () => this.buildGrass(), 1],
       ['Unterholz pflanzen', () => this.buildProps(), 1],
-      ['Letzte Details', () => { this.buildClouds(); this.buildGlows(); this.buildGates(); this.chunkStatic(); }, 1],
+      ['Letzte Details', () => { this.buildClouds(); this.buildGlows(); this.buildGates(); this.chunkStatic(); patchWorld(this.scene, this.seasonU); }, 1],
     ];
     const total = steps.reduce((a, s) => a + s[2], 0);
     let done = 0;
@@ -165,6 +169,24 @@ export class Scenery {
     this.buildGlows();
     this.buildGates();
     this.chunkStatic();
+    patchWorld(this.scene, this.seasonU);
+  }
+
+  // Jahreszeit umschalten (sofort, ohne Neuaufbau)
+  setSeason(name) {
+    this.season = name;
+    const U = this.seasonU;
+    U.uSnow.value = name === 'winter' ? 1 : 0; U.uAut.value = name === 'autumn' ? 1 : 0; U.uSpr.value = name === 'spring' ? 1 : 0;
+    this.world.snow = U.uSnow.value; // Physik: abseits der Straße rutschiger
+    if (this.grass) { this.grass.cx = this.grass.cz = 1e9; this.grass.job = null; this.grass.first = false; }
+    // einfache Blender-Laubbäume (niedrigste Grafik) über die Instanzfarbe
+    const K = { autumn: [1.9, 0.95, 0.35], winter: [1.25, 0.95, 0.85], spring: [1.05, 1.15, 0.9] }[name] || [1, 1, 1];
+    for (const t of this.treeLod || []) if (t.leaf) for (const im of [t.hi, t.lo]) {
+      const a = im.instanceColor.array, b = im.userData.baseCol || (im.userData.baseCol = a.slice());
+      for (let i = 0; i < a.length; i++) a[i] = b[i] * K[i % 3];
+      im.instanceColor.needsUpdate = true;
+    }
+    this.setTime(this.time);
   }
 
   // ---------------------------------------------------------------- Himmel & Licht
@@ -259,7 +281,8 @@ export class Scenery {
     this.lightDir = el > 0 ? this.sunDir.clone() : new THREE.Vector3(-this.sunDir.x, Math.max(0.3, -this.sunDir.y), -this.sunDir.z).normalize();
     this.hemi.intensity = hemiI;
     this.hemi.color.copy(u.zenith.value).lerp(new THREE.Color(0xffffff), 0.45);
-    this.hemi.groundColor.set(0x4a5530).multiplyScalar(0.3 + 0.7 * (1 - this.night));
+    this.hemi.groundColor.set(this.season === 'winter' ? 0x8d9bb0 : this.season === 'autumn' ? 0x5d4c2c : 0x4a5530).multiplyScalar(0.3 + 0.7 * (1 - this.night));
+    if (this.season === 'winter') { this.sun.intensity *= 0.88; u.zenith.value.lerp(_c.set(0xb9cbe0).multiplyScalar(1 - this.night * 0.9), 0.16); }
     this.scene.fog.color.copy(u.horizon.value);
     if (this.waterU) {
       this.waterU.fogColor.value.copy(u.horizon.value);
@@ -283,10 +306,11 @@ export class Scenery {
 
   // Regen (0…1) und Blitz (0…1) auf Himmel, Licht, Nebel, Wasser und Straßen anwenden
   applyWeather() {
-    const r = this.rain || 0, f = this.flash || 0, u = this.skyU;
+    const r = this.rain || 0, f = this.flash || 0, u = this.skyU, winter = this.season === 'winter';
+    this.seasonU.uFall.value = winter ? smoothstep(0.35, 0.9, r) : 0;
     if (this.fogFarBase === undefined) this.fogFarBase = this.scene.fog.far;
     if (r > 0.001 || f > 0.001) {
-      const grey = new THREE.Color(0x76808d).multiplyScalar(0.18 + 0.82 * (1 - this.night));
+      const grey = new THREE.Color(winter ? 0xa3adba : 0x76808d).multiplyScalar(0.18 + 0.82 * (1 - this.night));
       u.zenith.value.lerp(grey, r * 0.8);
       u.horizon.value.lerp(grey, r * 0.72);
       u.sunCol.value.multiplyScalar(1 - r * 0.92);
@@ -309,7 +333,7 @@ export class Scenery {
     u.cover.value = 0.36 + r * 0.6;
     this.scene.fog.far = this.fogFarBase * (1 - 0.5 * r);
     this.scene.fog.near = 250 * (1 - 0.75 * r);
-    const wet = smoothstep(0.3, 0.85, r);
+    const wet = smoothstep(0.3, 0.85, r) * (winter ? 0.3 : 1); // im Winter schneit es: kaum Nässe
     if (this.splatU) this.splatU.uWet.value = wet;
     for (const m of this.roadMats || []) {
       m.roughness = lerp(m.userData.dirt ? 1 : 0.93, m.userData.dirt ? 0.75 : 0.26, wet);
@@ -330,6 +354,7 @@ export class Scenery {
     this.terrainTiles = [];
     const mat = this.q >= 2 ? this.terrainSplat() : new THREE.MeshLambertMaterial({ vertexColors: true, map: this.T.ground });
     this.terrainMat = mat;
+    snowTerrain(mat, this.seasonU);
     const col = [0, 0, 0];
     let chunk = 0;
     for (let cj = 0; cj < C; cj++) for (let ci = 0; ci < C; ci++) {
@@ -476,9 +501,10 @@ export class Scenery {
           float nzM = uAT > 0.5 ? texture2D(tNoiseAT, vTW.xz * 0.0045).x - 0.5 : 0.0;
           float dryK = clamp(patchM * 0.5 + nzM * 0.7, -0.6, 0.7);
           grass *= dryK > 0.0 ? mix(vec3(1.0), vec3(1.16, 1.05, 0.72), dryK) : mix(vec3(1.0), vec3(0.8, 0.95, 0.82), -dryK);
+          grass *= mix(vec3(1.0), vec3(1.42, 1.0, 0.62), uAut * (0.55 + 0.45 * smoothstep(-0.4, 0.4, dryK))) * mix(vec3(1.0), vec3(0.94, 1.1, 0.86), uSpr);
           // Waldboden (Laub, Nadeln, Moos) unter den Bäumen – Dichte aus den Baumstandorten
           float dens = texture2D(tDens, (vTW.xz + uIsl) / (2.0 * uIsl)).r;
-          vec3 forest = mix(atTex(tForest, uF1), texture2D(tForest, vTW.xz * 0.045).rgb, far * 0.8) * vec3(1.22, 0.98, 0.8);
+          vec3 forest = mix(atTex(tForest, uF1), texture2D(tForest, vTW.xz * 0.045).rgb, far * 0.8) * mix(vec3(1.22, 0.98, 0.8), vec3(1.95, 1.02, 0.5), uAut);
           vec3 an = abs(normalize(vTN)); an /= (an.x + an.y + an.z);
           vec3 rk = texture2D(tRock, vTW.zy * ${S.r}).rgb * an.x + texture2D(tRock, vTW.xz * ${S.r}).rgb * an.y + texture2D(tRock, vTW.xy * ${S.r}).rgb * an.z;
           vec3 sand = mix(atTex(tSand, vTW.xz * ${S.s1}), texture2D(tSand, vTW.xz * ${S.s2}).rgb, far);
@@ -551,6 +577,7 @@ export class Scenery {
       const mat = mats[r.def.type].clone();
       mat.userData.dirt = r.def.type === 'dirt';
       this.roadDetail(mat, mat.userData.dirt);
+      snowRoad(mat, this.seasonU, mat.userData.dirt);
       this.roadMats.push(mat);
       mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -2 - order * 2;
       const m = new THREE.Mesh(b.build(), mat);
@@ -1101,12 +1128,12 @@ export class Scenery {
   // ---------------------------------------------------------------- Fotobäume (Imposter)
   // Eine Fläche je Baum, dreht sich zur Kamera und zeigt die passende von 8 gerenderten Ansichten.
   // Licht aus dem Normalen-Atlas (Tageszeit stimmt), Schatten aus Sicht der Sonne (gleicher Trick im Schattenpass).
-  impostorMaterial(tree, depth = false) {
+  impostorMaterial(tree, depth = false, dec = false) {
     const I = tree.info;
     const U = {
       uSize: { value: new THREE.Vector3(I.width, I.scale, I.base) },
       uGrid: { value: new THREE.Vector3(I.cols, I.rows, I.views) },
-      tNrm: { value: tree.n },
+      tNrm: { value: tree.n }, uDec: { value: dec ? 1 : 0 },
     };
     if (this.windU) Object.assign(U, this.windU);
     const m = depth
@@ -1114,7 +1141,7 @@ export class Scenery {
       : new THREE.MeshStandardMaterial({ map: tree.c, alphaTest: 0.45, roughness: 0.92, metalness: 0, envMapIntensity: 0.35, side: THREE.DoubleSide });
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
-      sh.vertexShader = `uniform vec3 uSize, uGrid; uniform float uTime; varying float vYaw;\n` + sh.vertexShader
+      sh.vertexShader = `uniform vec3 uSize, uGrid; uniform float uTime; varying float vYaw, vTreeR;\n` + sh.vertexShader
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vec3 iPos = instanceMatrix[3].xyz;
           float iScale = length(instanceMatrix[0].xyz);
@@ -1131,7 +1158,7 @@ export class Scenery {
           float vw = mod(floor(ang / 6.2831853 * uGrid.z + 0.5), uGrid.z);
           float col = mod(vw, uGrid.x), row = floor(vw / uGrid.x);
           vec2 aUv = vec2((col + uv.x) / uGrid.x, 1.0 - (row + 1.0 - uv.y) / uGrid.y);
-          vYaw = iYaw;`)
+          vYaw = iYaw; vTreeR = fract(sin(dot(iPos.xz, vec2(12.9898, 78.233))) * 43758.5453);`)
         .replace('#include <uv_vertex>', '#include <uv_vertex>')
         .replace('#include <project_vertex>', `vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
           gl_Position = projectionMatrix * mvPosition;
@@ -1140,7 +1167,7 @@ export class Scenery {
           #endif`)
         .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(wp, 1.0);');
       if (!depth) {
-        sh.fragmentShader = 'uniform sampler2D tNrm; varying float vYaw;\n' + sh.fragmentShader
+        sh.fragmentShader = 'uniform sampler2D tNrm; uniform float uDec; varying float vYaw, vTreeR;\n' + sh.fragmentShader
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
             {
               vec3 on = texture2D(tNrm, vMapUv).xyz * 2.0 - 1.0;
@@ -1148,10 +1175,11 @@ export class Scenery {
               vec3 wn = normalize(vec3(on.x * cy + on.z * sy, on.y, -on.x * sy + on.z * cy));
               normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
             }`)
-          .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= 1.12;');
+          .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= 1.12;' + LEAF_GLSL);
       }
     };
     m.customProgramCacheKey = () => 'impostor-' + (depth ? 'd' : 'c');
+    if (!depth) snowTree(m, this.seasonU);
     return m;
   }
   buildTreesPhoto() {
@@ -1177,7 +1205,7 @@ export class Scenery {
     }
     const geo = new THREE.PlaneGeometry(1, 1); geo.translate(0, 0.5, 0);
     for (const [name, list] of lists) {
-      const tree = T[name], im = new THREE.InstancedMesh(geo, this.impostorMaterial(tree), list.length);
+      const tree = T[name], im = new THREE.InstancedMesh(geo, this.impostorMaterial(tree, false, name === 'laub' || name === 'insel' || name === 'jaca'), list.length);
       im.customDepthMaterial = this.impostorMaterial(tree, true);
       const k = TARGET[name] / tree.info.H;
       list.forEach((t, i) => {
@@ -1246,7 +1274,7 @@ export class Scenery {
       imL.castShadow = false;
       imL.visible = false;
       this.scene.add(imH, imL);
-      this.treeLod.push({ hi: imH, lo: imL, c: imH.boundingSphere.center.clone(), r: imH.boundingSphere.radius });
+      this.treeLod.push({ leaf: v === 2 || v === 3, hi: imH, lo: imL, c: imH.boundingSphere.center.clone(), r: imH.boundingSphere.radius });
     }
   }
 
@@ -1450,12 +1478,19 @@ export class Scenery {
   // Lichtkegel der Laternen auf Straße und Boden (nachts): je Laterne ein kleines, dem Gelände folgendes Netz unter
   // dem Leuchtkopf mit weichem, warmem Licht – addiert, ohne Tiefe zu schreiben
   buildLampPools(L) {
-    const W = this.world, R = 9.5, n = 8, pos = [], uv = [], idx = [];
+    const W = this.world, R = 9.5, n = 12, pos = [], uv = [], idx = [];
+    // Höhe der Fläche: Gelände oder – wo eine Straße darüberliegt (Kreuzungen!) – die Straße, sonst schneidet sie das Licht ab
+    const top = (x, z, near) => {
+      let y = W.heightAt(x, z);
+      for (const o of near) { const c = o.r.path.closest(x, z, o.s, 24); if (c.dist < o.r.def.hw + 0.5) y = Math.max(y, o.r.path.at(c.s, _at).y + 0.06); }
+      return y + 0.07;
+    };
     for (const l of L) {
+      const near = W.roads.map(r => { const c = r.path.closest(l.x, l.z); return { r, s: c.s, d: c.dist }; }).filter(o => o.d < o.r.def.hw + R * 1.5 + 4);
       const cx = l.x - Math.sin(l.yaw) * 3.2, cz = l.z - Math.cos(l.yaw) * 3.2, base = pos.length / 3; // unter dem Leuchtkopf, zur Straße
       for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
         const u = i / n, v = j / n, x = cx + (u - 0.5) * 2 * R, z = cz + (v - 0.5) * 2 * R;
-        pos.push(x, W.heightAt(x, z) + 0.07, z); uv.push(u, v);
+        pos.push(x, top(x, z, near), z); uv.push(u, v);
       }
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const a = base + j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
@@ -1475,7 +1510,7 @@ export class Scenery {
         void main(){ float d = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 1.8);
           a *= uOn * (1.0 - smoothstep(180.0, 420.0, vD));
           gl_FragColor = vec4(uCol * a * 0.42, 1.0); }`,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -80, // vor allen Straßen (-2 … -30)
     });
     const m = this.lampPools = new THREE.Mesh(g, this.poolMat);
     const on = smoothstep(0.25, 0.6, this.night || 0);
@@ -1667,6 +1702,7 @@ export class Scenery {
     };
     mat.onBeforeCompile = wind;
     mat.customProgramCacheKey = () => 'nova-grass';
+    snowGrass(mat, this.seasonU);
     const im = new THREE.InstancedMesh(g, mat, max);
     im.count = 0; im.frustumCulled = false; im.receiveShadow = true;
     im.userData.noAO = true;
@@ -1695,6 +1731,7 @@ export class Scenery {
         #endif`);
     };
     fm.customProgramCacheKey = () => 'nova-flower';
+    fm.userData.season = 'keine'; // im Winter wachsen keine Blumen
     const fmax = Math.round(max * 0.09);
     const fim = new THREE.InstancedMesh(fg, fm, fmax);
     fim.count = 0; fim.frustumCulled = false; fim.receiveShadow = true; fim.userData.noAO = true;
@@ -1706,7 +1743,10 @@ export class Scenery {
     const G = this.grass;
     if (!G) return;
     this.grassU.uTime.value = t;
-    const W = this.world, R = G.R, st = G.step, im = G.im;
+    const W = this.world, R = G.R, st = G.step, im = G.im, se = this.season;
+    // Jahreszeit: Winter nur vereinzelte strohige Halme, Herbst golden, Frühling mehr Blumen
+    const skip = se === 'winter' ? 0.7 : 0, bloom = se === 'spring' ? 2.4 : se === 'autumn' ? 0.15 : se === 'winter' ? 0 : 1;
+    const [kr, kg, kb] = { winter: [1.5, 1.12, 0.8], autumn: [1.5, 0.98, 0.55], spring: [0.94, 1.08, 0.88] }[se] || [1, 1, 1];
     if (!G.job && Math.hypot(cam.x - G.cx, cam.z - G.cz) >= 14) {
       G.cx = cam.x; G.cz = cam.z;
       G.job = { x: cam.x, z: cam.z, i0: Math.floor((cam.x - R) / st), i1: Math.ceil((cam.x + R) / st), j: Math.floor((cam.z - R) / st), j1: Math.ceil((cam.z + R) / st), n: 0, nf: 0 };
@@ -1725,17 +1765,17 @@ export class Scenery {
         if (d > R || rnd() < d / R * 0.75) continue;
         if (W.surfaceAt(x, z) !== 0 || W.edgeAt(x, z) < 1.5) continue;
         const y = W.baseAt(x, z);
-        if (y < 2.6 || y > 120) continue;
+        if (y < 2.6 || y > 120 || (skip && rnd() < skip)) continue;
         const sc = (0.7 + rnd() * 0.8) * (1 - d / R * 0.35);
         _m.compose(_p.set(x, y - 0.03, z), _q.setFromEuler(_e.set(0, rnd() * 6.28, 0)), _s.set(sc, sc * (0.8 + rnd() * 0.6), sc));
         im.setMatrixAt(J.n, _m);
         // Farbe in großen Flecken (saftig ↔ trocken) wie die Wiese darunter, dazu etwas Streuung je Büschel
         const patch = Math.sin(x * 0.021 + Math.sin(z * 0.013) * 2) * Math.cos(z * 0.017 - x * 0.006);
         const v = 0.78 + rnd() * 0.4, dry = Math.max(0, patch * 0.5 + (rnd() - 0.5) * 0.25) * 0.55;
-        im.setColorAt(J.n, _c.setRGB(v + dry, v + dry * 0.55, v * (1 - dry * 0.8)));
+        im.setColorAt(J.n, _c.setRGB((v + dry) * kr, (v + dry * 0.55) * kg, v * (1 - dry * 0.8) * kb));
         J.n++;
         // Wildblumen in Gruppen (Blumenwiesen dort, wo es saftig ist)
-        if (J.nf < G.fmax && rnd() < 0.05 + Math.max(0, -patch) * 0.12) {
+        if (J.nf < G.fmax && rnd() < (0.05 + Math.max(0, -patch) * 0.12) * bloom) {
           const fs = 0.8 + rnd() * 0.5;
           _m.compose(_p.set(x + 0.3, y - 0.03, z - 0.2), _q.setFromEuler(_e.set(0, rnd() * 6.28, 0)), _s.set(fs, fs, fs));
           G.fim.setMatrixAt(J.nf, _m);
@@ -1783,6 +1823,7 @@ export class Scenery {
         rest.setColorAt(i, _c.setRGB(skin + 0.05, skin, skin));
       });
       cloth.castShadow = rest.castShadow = this.q >= 2;
+      cloth.userData.noSeason = rest.userData.noSeason = true;
       this.scene.add(cloth, rest);
       this.crowd.push({ list, meshes: [cloth, rest] });
     });

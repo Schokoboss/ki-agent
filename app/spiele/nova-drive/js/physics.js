@@ -59,7 +59,7 @@ export class Vehicle {
     const sp = SURF_PROPS[sId];
     const paved = sId === SURF.ASPHALT;
     const wet = W.rain > 0.4 ? (W.rain - 0.4) / 0.6 : 0;
-    const gripMul = (paved ? (1 - st.offroad * 0.06) : lerp(sp.grip, 0.96, st.offroad)) * (1 - (paved ? 0.16 : 0.1) * wet);
+    const gripMul = (paved ? (1 - st.offroad * 0.06) : lerp(sp.grip, 0.96, st.offroad)) * (1 - (paved ? 0.16 : 0.1) * wet) * (1 - (paved ? 0.03 : 0.12) * (W.snow || 0));
     const dragAdd = paved ? 0 : sp.drag * (1 - st.offroad * 0.8);
     const top = st.top / 3.6 * (this.nitroOn ? 1.12 : 1);
 

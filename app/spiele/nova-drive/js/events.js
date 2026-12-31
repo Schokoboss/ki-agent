@@ -399,6 +399,7 @@ export class Events {
     let mp = opts.mp || null;
     const champ = opts.champ || null; // Meisterschaft: feste Gegner (Name/Auto) über alle Rennen der Serie
     if (!mp && !ghost && !champ && !ev.show && g.net && g.net.active) mp = g.net.sendRace(ev, !!g.settings.mpAI);
+    if (mp && mp.wx) { W.rain = clamp(+mp.wx.r || 0, 0, 1); W.snow = mp.wx.s === 'winter' ? 1 : 0; } // gleiches Wetter auf allen Geräten
     const path = ev.path, st = g.car.stats;
     const sprint = !!ev.sprint;
     // Startaufstellung (2 Autos pro Reihe, 10 m Abstand) muss auf der Straße stehen: beginnt ein Sprint am
@@ -408,7 +409,7 @@ export class Events {
     const startS = !path.closed && ev.s < gridLen ? gridLen : ev.s;
     const total = sprint ? (ev.to - ev.at) * path.length - 12 - (startS - ev.s) : ev.laps * path.length;
     const wet = W.rain > 0.4 ? (W.rain - 0.4) / 0.6 : 0;
-    const latAcc = 9.81 * st.grip * 1.16 * (1 - 0.15 * wet);
+    const latAcc = 9.81 * st.grip * 1.16 * (1 - 0.15 * wet) * (1 - (ev.dirt ? 0.1 : 0.03) * (W.snow || 0));
     const top = st.top / 3.6;
     const prof = speedProfile(path, top * 0.99, latAcc, 12.5, W, st.offroad);
     const race = {

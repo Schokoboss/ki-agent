@@ -66,7 +66,7 @@ export class RaceAI {
   // eigenes Tempo-Profil (aus den Werten des eigenen Autos) einmal pro Rennen
   setup(race) {
     const st = this.stats, W = race.world, wet = W.rain > 0.4 ? (W.rain - 0.4) / 0.6 : 0;
-    const latAcc = 9.81 * st.grip * 1.12 * (1 - 0.15 * wet), brake = 9.81 * (1.0 + 0.55 * st.grip) * this.brakeK * 0.88;
+    const latAcc = 9.81 * st.grip * 1.12 * (1 - 0.15 * wet) * (1 - (race.dirt ? 0.1 : 0.03) * (W.snow || 0)), brake = 9.81 * (1.0 + 0.55 * st.grip) * this.brakeK * 0.88;
     this.prof = speedProfile(race.path, st.top / 3.6 * 0.99, latAcc, brake, W, st.offroad);
   }
   // auf die Strecke setzen (Startaufstellung, Zurücksetzen): bei s mit Seitenversatz lat, Blick in Fahrtrichtung

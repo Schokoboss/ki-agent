@@ -21,7 +21,7 @@ const rid = n => Array.from({ length: n }, () => ALPH[Math.floor(Math.random() *
 export const clock = () => performance.timeOrigin + performance.now();
 const MAX_AGE = 0.6; // so weit (s) wird eine Meldung höchstens vorausgerechnet
 // Protokoll-Stand: unterschiedliche Stände im selben Raum → Hinweis, beide neu zu laden
-export const NET_VERSION = 2;
+export const NET_VERSION = 3;
 
 // Entferntes Auto: Vorhersage aus dem letzten Stand (Position + Geschwindigkeit + Drehrate × Alter), Sprünge bei
 // neuen Meldungen werden nicht gezeigt, sondern in ~0,15 s weich ausgeglichen.
@@ -189,7 +189,7 @@ export class Net {
     // at: Startzeitpunkt auf meiner Uhr – die anderen rechnen ihn mit dem Uhrenabgleich auf ihre eigene um
     // nm: Namen der Menschen – die KI bekommt andere (auf allen Geräten gleich, weil aus der Nachricht)
     const nm = [(this.g.settings.name || 'Spieler').slice(0, 16), ...[...this.peers.values()].map(p => p.name)];
-    const mp = { type: 'race', v: 2, ev: ev.id, ai, ids, nm, seed: 1 + Math.floor(Math.random() * 1e9), from: this.id, t: Date.now(), at: Math.round(clock()) };
+    const mp = { type: 'race', v: 2, ev: ev.id, ai, ids, nm, wx: { r: +(this.g.world.rain || 0).toFixed(2), s: this.g.season }, seed: 1 + Math.floor(Math.random() * 1e9), from: this.id, t: Date.now(), at: Math.round(clock()) };
     this.client.publish(this.topic('ev'), JSON.stringify(mp), { qos: 1 });
     return mp;
   }
