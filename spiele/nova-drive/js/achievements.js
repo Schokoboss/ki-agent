@@ -33,6 +33,7 @@ export const ACH = [
   ['post20', 'Entdecken', 'Alle Plakate', 'Finde alle 20 Plakate', 20, g => g.save.posters.length, 15000],
   ['barn1', 'Entdecken', 'Schatzsucher', 'Finde einen Scheunenfund', 1, g => (g.save.barns || []).length, 5000],
   ['barn4', 'Entdecken', 'Scheunen-Profi', 'Finde alle 4 Scheunenfunde', 4, g => (g.save.barns || []).length, 12000],
+  ['snow15', 'Entdecken', 'Schneeballschlacht', 'Winter: Fahre alle 15 Schneemänner um', 15, g => (g.save.snowmen ? g.save.snowmen.ids.length : 0), 5000],
   ['view4', 'Entdecken', 'Ausblick', 'Entdecke 4 Aussichtspunkte', 4, g => (g.save.views || []).length, 4000],
   ['view8', 'Entdecken', 'Panorama', 'Entdecke alle 8 Aussichtspunkte', 8, g => (g.save.views || []).length, 10000],
   ['cars5', 'Sammeln', 'Sammler', 'Besitze 5 Autos', 5, g => Object.keys(g.save.owned).length, 8000],

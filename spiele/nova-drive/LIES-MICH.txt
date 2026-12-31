@@ -68,6 +68,14 @@ Lenkrad
   Force-Feedback gibt es im Browser leider nicht.
   Am Handy: Einstellungen → Lenkung → „Lenkrad“ – Touch-Lenkrad unten links, am Kranz greifen und drehen.
 
+Jahreszeiten, Winter und Silvester
+----------------------------------
+  Die Insel folgt dem Kalender: Frühling, Sommer, Herbst, Winter (oder fest: Einstellungen → Jahreszeit).
+  Im Winter liegt Schnee, statt Regen schneit es, und abseits der Straße ist es rutschiger. Am Festival steht ein
+  Weihnachtsbaum. ⛄ Schneemann-Jagd: 15 Schneemänner stehen an den Straßen – umfahren bringt je 500 CR,
+  alle zusammen 10.000 CR (in der Nähe zeigt sie die Minikarte als weiße Punkte).
+  🎆 Am 31.12. und 1.1. gibt es nachts ein großes Feuerwerk, um Mitternacht mit Countdown (beim freien Fahren).
+
 Showcase und Fortschritt
 -----------------------
   ✈ Showcase „Kunstflieger“ (Küstenstraße): Rennen gegen ein Kunstflugzeug über der Straße – nur ein Sieg zählt.

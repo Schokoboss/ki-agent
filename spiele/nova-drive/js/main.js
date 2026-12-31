@@ -20,6 +20,9 @@ import { Economy, PRIZES, daysToMonday } from './economy.js';
 import { RoadGraph, NavRibbon, RaceLine, say, fmtDist, TURN_ICON, turnText } from './nav.js';
 import { Net } from './net.js';
 import { Flight } from './flight.js';
+import { Winter } from './winter.js';
+import { Silvester } from './silvester.js';
+import { SEASONS, SEASON_NAMES, seasonOfDate, seasonMap, Flocken } from './jahreszeit.js';
 import { Achievements } from './achievements.js';
 import { GTAOPass } from '../lib/postprocessing/GTAOPass.js';
 import { EffectComposer } from '../lib/postprocessing/EffectComposer.js';
@@ -41,7 +44,7 @@ class Game {
   constructor() {
     this.save = Object.assign({ credits: 25000, fans: 0, owned: {}, current: null, best: {}, stars: {}, posters: [], races: 0, wins: 0 }, store.get(SAVE_KEY) || {});
     this.settings = Object.assign({ quality: 'auto', control: 'buttons', autoGas: false, sfx: 0.8, music: 0.45, station: 0, cam: 0, name: '', difficulty: 1, time: 'dyn',
-      sens: 1, tiltInvert: false, ctl: 1, haptic: true, weather: 'dyn', voice: true, device: 'auto', keyHelp: true, hd: 'auto', mpAI: false, wheel: null, wheelGain: 2, line: 'voll' }, store.get(SET_KEY) || {});
+      sens: 1, tiltInvert: false, ctl: 1, haptic: true, weather: 'dyn', voice: true, device: 'auto', keyHelp: true, hd: 'auto', mpAI: false, wheel: null, wheelGain: 2, line: 'voll', season: 'auto' }, store.get(SET_KEY) || {});
     // ?pc in der Adresse (z. B. vom Starter am Laptop) schaltet den PC-Modus fest ein
     const q = new URLSearchParams(location.search);
     if (q.has('pc')) this.settings.device = 'pc';
@@ -131,7 +134,8 @@ class Game {
     prog(0.78, 'Karte zeichnen');
     this.mapImg = await makeMapImage(this.world, this.quality >= 3 ? 1536 : this.quality >= 1 ? 1024 : 768, sec(0.78, 0.84));
     this.hud = new HUD(this);
-    this.hud.setMap(this.mapImg);
+    this.mapBase = this.mapImg;
+    this.applySeason();
     this.audio = new Audio();
     this.input = new Input();
     this.input.bindTouch(document);
@@ -142,6 +146,8 @@ class Game {
     this.sparks = new Particles(this.scene, this.T.glow, 220, true);
     this.skids = new Skids(this.scene, this.quality >= 1 ? 1800 : 900);
     this.rainFx = new Rain(this.scene, this.quality >= 2 ? 1800 : this.quality >= 1 ? 1200 : 600);
+    this.snowFx = new Flocken(this.scene, this.quality >= 2 ? 1500 : this.quality >= 1 ? 900 : 450);
+    this.leafFx = new Flocken(this.scene, this.quality >= 2 ? 70 : 35, true);
     this.weather = { rain: this.settings.weather === 'rain' ? 1 : 0, target: 0, t: 200, thunder: 15 };
     prog(0.84, 'Autos aus der Werkstatt holen');
     await loadCarModels(CARS.map(c => c.id), sec(0.84, 0.9));
@@ -157,6 +163,8 @@ class Game {
     this.skills = new Skills(this);
     this.events = new Events(this);
     this.events.init();
+    this.winter = new Winter(this); // Weihnachtsbaum, Schneemänner
+    this.silvester = new Silvester(this); // 31.12./1.1.: großes Feuerwerk
     this.net = new Net(this);
     this.ach = new Achievements(this);
     this.flight = new Flight(this); // Admin: frei fliegen
@@ -165,7 +173,7 @@ class Game {
     this.ribbon = new NavRibbon(this.scene, this.world);
     this.raceLine = new RaceLine(this.scene, this.world);
     this.spawnAtFestival();
-    this.scenery.setTime(this.settings.time === 'dyn' ? 17.2 : TIME_FIXED[this.settings.time] ?? 17.2);
+    this.scenery.setTime(this.settings.time === 'dyn' ? (this.silvester.on ? 21.2 : 17.2) : TIME_FIXED[this.settings.time] ?? 17.2);
     this.updateEnv(true);
     this.bindUI();
     this.bindNet();
@@ -238,12 +246,12 @@ class Game {
   }
   updateEnv(force) {
     const S = this.scenery, u = S.skyU;
-    const key = [S.time.toFixed(1), (S.rain || 0).toFixed(2)].join('|');
+    const key = [S.time.toFixed(1), (S.rain || 0).toFixed(2), S.season].join('|');
     if (!force && key === this.envKey) return;
     this.envKey = key;
     const top = u.zenith.value.clone(), hor = u.horizon.value.clone();
     const day = 1 - S.night * 0.85, wet = S.rain || 0;
-    const bot = new THREE.Color(0.11, 0.13, 0.08).multiplyScalar(day * (1 - wet * 0.3));
+    const bot = (S.season === 'winter' ? new THREE.Color(0.5, 0.55, 0.63) : S.season === 'autumn' ? new THREE.Color(0.15, 0.11, 0.05) : new THREE.Color(0.11, 0.13, 0.08)).multiplyScalar(day * (1 - wet * 0.3));
     const ridge = new THREE.Color(0.035, 0.055, 0.03).multiplyScalar(day).lerp(hor.clone().multiplyScalar(0.35), 0.35 + wet * 0.3);
     // Himmel kann heller als 1 sein: auf 0..1 malen, die Helligkeit trägt die Materialfarbe
     const k = Math.max(1, top.r, top.g, top.b, hor.r, hor.g, hor.b);
@@ -402,7 +410,7 @@ class Game {
       G.speed.value = drive ? clamp((this.car.speedKmh - 130) / 170, 0, 1) * (this.car.nitroOn ? 1.4 : 1) : 0;
       // Tropfen nur in Außenkameras beim Fahren (nicht in Menüs/Motorhaube) – Fahrtwind lässt sie seltener haften
       const wet = this.weather ? clamp((this.weather.rain - 0.35) / 0.6, 0, 1) : 0;
-      G.rain.value = drive && this.camMode !== 2 && !this.replay ? wet * (1 - clamp(this.car.speedKmh / 260, 0, 0.6)) : 0;
+      G.rain.value = drive && this.season !== 'winter' && this.camMode !== 2 && !this.replay ? wet * (1 - clamp(this.car.speedKmh / 260, 0, 0.6)) : 0;
       G.time.value = this.time; G.aspect.value = view.w / view.h;
       this.updateReflections();
       this.composer.render();
@@ -643,6 +651,7 @@ class Game {
       ['Gefahren', st.km.toFixed(1) + ' km'], ['Rennen / Siege', `${st.races} / ${st.wins}`], ['Höchsttempo', st.top + ' km/h'], ['Beste Skill-Kette', fmtNum(st.bestChain)],
       ['Knapp vorbei', st.near], ['Zerstört', st.smashed], ['Plakate', `${this.save.posters.length} / 20`], ['Sterne', `${stars} / ${this.events.list.length * 3}`],
       ['Autos', `${Object.keys(this.save.owned).length} / ${CARS.length}`], ['Scheunenfunde', `${(this.save.barns || []).length} / ${this.events.barns.length}`], ['Aussichtspunkte', `${(this.save.views || []).length} / ${(this.events.views || []).length}`], ['Glücksrad gedreht', st.spins],
+      ...(this.season === 'winter' ? [['Schneemänner', `${this.winter.found().length} / ${this.winter.spots.length}`]] : []),
     ];
     $('d-stats').innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
   }
@@ -1242,6 +1251,7 @@ class Game {
     if (this.net.room) this.spawnAtFestival();
     this.setState('free');
     this.eco.loginBonus();
+    if (this.silvester.on && !this.silvester.gruss) { this.silvester.gruss = true; setTimeout(() => this.hud.toast(this.silvester.date.getMonth() === 0 ? '🎆 Frohes neues Jahr! Nachts steigt über dem Festival das große Feuerwerk' : '🎆 Silvester! Nachts steigt über dem Festival das große Feuerwerk – um Mitternacht das Finale', 'info'), 9000); }
     this.camYaw = this.car.yaw;
     if (!this.save.welcomed) {
       this.save.welcomed = true; this.saveGame();
@@ -1548,6 +1558,8 @@ class Game {
     seg('s-time', s.time, v => { s.time = v; if (v !== 'dyn') this.scenery.setTime(TIME_FIXED[v]); });
     seg('s-voice', s.voice ? '1' : '0', v => { s.voice = v === '1'; if (s.voice) say('Navi-Stimme an'); });
     seg('s-weather', s.weather, v => { s.weather = v; this.weather.t = 0; });
+    seg('s-season', s.season, v => { s.season = v; this.applySeason(); });
+    $('s-seasonl').textContent = `Jahreszeit (Automatisch = ${SEASON_NAMES[seasonOfDate()]})`;
     seg('s-station', s.station, v => { s.station = +v; this.audio.setStation(s.station); });
     seg('s-tiltinv', s.tiltInvert ? '1' : '0', v => { s.tiltInvert = v === '1'; this.applyControlMode(); });
     seg('s-ctl', s.ctl, v => { s.ctl = +v; this.resize(); });
@@ -1830,15 +1842,37 @@ class Game {
     }, 'image/jpeg', 0.92);
   }
 
-  // Wetter: wechselnd (Sonne/Wolken/Regen mit Gewitter) oder fest
+  // Jahreszeit: im Mehrspieler-Rennen die des Startenden, sonst Einstellung bzw. Datum
+  raceWx() { const r = this.events && this.events.race; return (r && r.mp && r.mp.wx) || null; }
+  wantSeason() {
+    const wx = this.raceWx();
+    if (wx && SEASONS.includes(wx.s)) return wx.s;
+    return SEASONS.includes(this.settings.season) ? this.settings.season : seasonOfDate();
+  }
+  applySeason() {
+    const s = this.wantSeason();
+    if (s === this.season) return;
+    this.season = s;
+    this.scenery.setSeason(s);
+    this.mapImg = seasonMap(this.mapBase, s);
+    this.hud.setMap(this.mapImg);
+    if (this.envKey) this.updateEnv(true);
+    if (this.winter) this.winter.setSeason(s);
+  }
+
+  // Wetter: wechselnd (Sonne/Wolken/Regen mit Gewitter) oder fest; im Winter fällt statt Regen Schnee
   updateWeather(dt) {
-    const w = this.weather, set = this.settings.weather;
-    if (set === 'sun') w.target = 0;
+    const w = this.weather, wx = this.raceWx(), set = wx ? 'rennen' : this.settings.weather;
+    this.applySeason();
+    const winter = this.season === 'winter';
+    // Mehrspieler-Rennen: Wetter des Startenden, bleibt das ganze Rennen gleich (Nässe kostet Haftung → sonst unfair)
+    if (wx) w.rain = w.target = clamp(+wx.r || 0, 0, 1);
+    else if (set === 'sun') w.target = 0;
     else if (set === 'rain') w.target = 1;
     else if ((w.t -= dt) <= 0) {
       const r = Math.random();
       const nt = r < 0.55 ? 0 : r < 0.75 ? 0.35 : 1;
-      if (nt === 1 && w.target < 1 && this.state === 'free') this.hud.toast('🌧 Regen zieht auf – die Straßen werden rutschig', 'warn');
+      if (nt === 1 && w.target < 1 && this.state === 'free') this.hud.toast(winter ? '❄ Es fängt an zu schneien – die Straßen werden rutschig' : '🌧 Regen zieht auf – die Straßen werden rutschig', 'warn');
       if (nt === 0 && w.target === 1 && this.state === 'free') this.hud.toast('☀ Es klart auf', 'info');
       w.target = nt; w.t = 160 + Math.random() * 220;
     }
@@ -1847,7 +1881,7 @@ class Game {
     this.world.rain = w.rain;
     this.scenery.rain = w.rain;
     // Gewitter
-    if (w.rain > 0.75 && this.state !== 'paused') {
+    if (w.rain > 0.75 && !winter && this.state !== 'paused') {
       if ((w.thunder -= dt) <= 0) {
         w.thunder = 12 + Math.random() * 25;
         this.flashT = 0.6;
@@ -1858,8 +1892,13 @@ class Game {
     if (this.flashT > 0) { this.flashT -= dt; this.scenery.flash = this.flashT > 0.45 ? 1 : this.flashT > 0.3 ? 0.2 : this.flashT > 0.18 ? 0.8 : Math.max(0, this.flashT * 2); }
     else this.scenery.flash = 0;
     const amt = smooth(0.4, 0.9, w.rain);
-    this.rainFx.update(dt, this.camera.position, amt, this.car ? this.car.vel.x : 0, this.car ? this.car.vel.z : 0);
-    this.audio.setRain(this.state === 'free' || this.state === 'race' || this.state === 'title' ? amt : 0);
+    this.rainFx.update(dt, this.camera.position, winter ? 0 : amt, this.car ? this.car.vel.x : 0, this.car ? this.car.vel.z : 0);
+    this.audio.setRain(!winter && (this.state === 'free' || this.state === 'race' || this.state === 'title') ? amt : 0);
+    // Winter: bei Schneefall dicht, sonst ab und zu ein paar Flocken; Herbst: einzelne Blätter in der Luft
+    const light = 1 - this.scenery.night * 0.75, fx = this.state !== 'garage';
+    this.winter.update(dt, this.car, (this.state === 'free' || this.state === 'race') && !this.replay && !this.rewinding && !this.flight.on);
+    this.snowFx.update(dt, this.camera.position, winter && fx ? Math.max(amt, 0.05) : 0, light);
+    this.leafFx.update(dt, this.camera.position, this.season === 'autumn' && fx && amt < 0.5 ? 1 : 0, light);
   }
 
   buzz(ms) {
@@ -2177,7 +2216,7 @@ class Game {
     this.audio.updateCar(car, raw, true, this.carStyle);
     // HUD
     this.hud.speedo(car);
-    const extra = { events: race ? null : this.events.list, ais: race ? (race.rival ? [...race.ais, race.rival] : race.ais) : null, waypoint: race ? null : this.waypoint, peers: this.net.room ? this.net.mapPeers() : null };
+    const extra = { events: race ? null : this.events.list, ais: race ? (race.rival ? [...race.ais, race.rival] : race.ais) : null, waypoint: race ? null : this.waypoint, peers: this.net.room ? this.net.mapPeers() : null, snow: this.winter.nearby(car.pos.x, car.pos.z) };
     if (!race && this.nav) extra.navPts = this.nav.r.pts.slice(this.nav.idx, this.nav.idx + 500);
     if (race) {
       extra.route = { path: race.path, from: race.pS, len: Math.min(900, race.startS + race.total - race.pS + (race.path.closed ? 0 : 0)) };
@@ -2414,7 +2453,7 @@ class Game {
       }
       if (car.grounded && !paved && spd > 6 && car.surface !== 6) {
         const a = clamp(spd / 40, 0.15, 0.7) * (car.surface === 3 ? 1.3 : 1);
-        const br = car.surface === 3 ? [0.85, 0.75] : car.surface === 5 ? [0.95, 0.98] : [0.62, 0.45];
+        const br = car.surface === 5 || (this.season === 'winter' && car.surface !== 3) ? [0.95, 0.98] : car.surface === 3 ? [0.85, 0.75] : [0.62, 0.45];
         for (const p of rear) S.emit(p.x, p.y + 0.3, p.z, -car.vel.x * 0.2 + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 1.5, -car.vel.z * 0.2 + (Math.random() - 0.5) * 2, a, br[0] * lit, br[1] * lit, 1.4, 1.5, { drag: 1.6, grow: 2.6 });
       }
     }
@@ -2511,6 +2550,8 @@ class Game {
   }
 
   fireworks(dt) {
+    this.silvester.update(dt, view.h * this.pr * 0.9);
+    if (this.silvester.on) return;
     const n = this.scenery.night;
     if (n < 0.5) return;
     const cp = this.camera.position;
