@@ -89,6 +89,8 @@ Nova kann auch **direkt auf dem Handy** laufen – ganz ohne Laptop, sogar ohne 
 - **Equalizer:** `equalizer.html` neben der App (am Laptop http://localhost:8765/equalizer.html) – 10 Bänder,
   Presets, eigene Klänge, Spektrum-Anzeige für eigene Musikdateien; in Chrome/Edge am Laptop auch für den Ton aus
   einem anderen Tab. Eigenständige Seite, läuft ohne Kopplung und lädt nichts hoch.
+  Dazu **RGB-Licht im Takt**: erkennt das Tempo (BPM) und lässt Anzeige und Regler mitleuchten – fünf Effekte, eigene
+  Farbe über Rot/Grün/Blau, auch als Lampe im Vollbild. Steuert nur den Bildschirm, keine echten LEDs.
 - **Apps & Webseiten:** Nova programmiert sie und gibt dir einen **festen Link** (über GitHub Pages
   `go.html`, findet den Laptop nach jedem Neustart wieder; dieselbe Datei behält ihren Link auch nach
   Verbesserungen). Teilbar – funktioniert, solange der Laptop läuft. Wer den Link hat, sieht auch, wann

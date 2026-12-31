@@ -2,6 +2,10 @@
 
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
+## 31.12.2026
+- **Equalizer: RGB-Licht im Takt** – Tempo-Erkennung mit vorausberechneten Schlägen, Effekte Welle, Farbwechsel,
+  Regenbogen, Spektrum und Eine Farbe, Ausgleich für Bluetooth-Boxen, Vollbild-Lampe (höchstens 3 Pulse pro Sekunde).
+
 ## 25.12.2026
 - **Equalizer** (`app/equalizer.html`): 10-Band-Equalizer als eigene Seite, mit Presets, eigenen Klängen, Verzerrschutz,
   Songliste und Spektrum-Anzeige; am Laptop auch für den Ton aus einem Browser-Tab.

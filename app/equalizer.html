@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nova Equalizer</title>
-<meta name="description" content="10-Band-Equalizer im Browser: eigene Songs öffnen, Klang einstellen, Presets speichern. Alles bleibt auf dem Gerät.">
+<meta name="description" content="10-Band-Equalizer im Browser mit RGB-Licht im Takt: eigene Songs öffnen, Klang und Farben einstellen. Alles bleibt auf dem Gerät.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1413'/%3E%3Cpath d='M8 6v20M16 6v20M24 6v20' stroke='%238ff0dc' stroke-width='2'/%3E%3Cpath d='M4 18h8M12 11h8M20 21h8' stroke='%23ff5a33' stroke-width='5'/%3E%3C/svg%3E">
 <style>
 /* Schrift: Auszug aus „Saira Semi Condensed“ (Omnibus-Type), SIL Open Font License 1.1 – eingebettet, damit die Seite offline geht */
@@ -68,13 +68,17 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 /* Anzeige: Glas mit Fluoreszenz-Balken, jede Dreiergruppe steht genau über ihrem Regler */
 .glass { background: var(--glass); color: var(--vfd); border-radius: 8px; box-shadow: inset 0 0 0 1px #000, inset 0 3px 14px #000, 0 1px 0 var(--raise); overflow: hidden; }
 .glass div { display: flex; justify-content: space-between; gap: 14px; padding: 10px 12px 4px; }
+/* RGB: der Leuchtrand liegt hinter der Anzeige, Farbe von links nach rechts wie die Balken */
+#rim { position: relative; isolation: isolate; --out: 16px; }
+#halo { position: absolute; z-index: -1; left: calc(var(--out) * -1); top: calc(var(--out) * -1); width: calc(100% + 2 * var(--out)); height: calc(100% + 2 * var(--out)); }
 #title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #clock { flex: none; font-feature-settings: "tnum"; }
 #lamp { flex: none; color: #ff7a5c; font-weight: 700; visibility: hidden; }
 #lamp.on { visibility: visible; }
-canvas { display: block; width: 100%; height: clamp(130px, 22vh, 210px); }
+canvas { display: block; }
+#view { width: 100%; height: clamp(130px, 22vh, 210px); }
 
-#faders { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); margin-top: 12px; user-select: none; -webkit-user-select: none; }
+#faders { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); margin-top: 18px; user-select: none; -webkit-user-select: none; }
 .f { display: grid; justify-items: center; font-size: 14px; }
 .f b { font-feature-settings: "tnum"; }
 .f span { color: var(--soft); }
@@ -84,7 +88,7 @@ canvas { display: block; width: 100%; height: clamp(130px, 22vh, 210px); }
   content: ""; position: absolute; inset: 0 14%;
   background: linear-gradient(var(--tick) 0 0) bottom / 100% 1px no-repeat, repeating-linear-gradient(var(--tick) 0 1px, transparent 1px 12.5%);
 }
-.slot::after { content: ""; position: absolute; inset: -10px calc(50% - 4px); border-radius: 4px; background: var(--slot); box-shadow: 0 0 0 3px var(--face); }
+.slot::after { content: ""; position: absolute; inset: -10px calc(50% - 4px); border-radius: 4px; background: var(--led, var(--slot)); box-shadow: 0 0 0 3px var(--face); }
 .cap {
   position: absolute; z-index: 1; left: 50%; top: calc(var(--p) * 1%); width: min(30px, 88%); height: 26px; border-radius: 4px;
   transform: translate(-50%, -50%); transition: top .18s ease-out;
@@ -104,9 +108,9 @@ canvas { display: block; width: 100%; height: clamp(130px, 22vh, 210px); }
 #play { width: 68px !important; min-height: 52px; background: var(--ink); border-color: var(--ink); color: var(--face); }
 #vol { display: flex; align-items: center; gap: 10px; flex: 1 1 180px; }
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
-input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(var(--red), var(--red)) 0 / var(--v, 0%) 100% no-repeat var(--slot); }
+input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(var(--c, var(--red)), var(--c, var(--red))) 0 / var(--v, 0%) 100% no-repeat var(--slot); }
 input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: var(--slot); }
-input[type=range]::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--red); }
+input[type=range]::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--c, var(--red)); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 26px; margin-top: -9px; border-radius: 4px; background: linear-gradient(90deg, var(--cap), var(--cap2)); box-shadow: 0 2px 4px #0007; }
 input[type=range]::-moz-range-thumb { width: 18px; height: 26px; border: 0; border-radius: 4px; background: linear-gradient(90deg, var(--cap), var(--cap2)); box-shadow: 0 2px 4px #0007; }
 
@@ -132,6 +136,22 @@ aside { display: grid; gap: 28px; align-content: start; }
 #msg { color: var(--red); font-weight: 700; margin-top: 10px; }
 #msg:empty { display: none; }
 #songs p + p { margin-top: 8px; }
+#rgb { border-top: 1px solid var(--edge); padding-top: 20px; }
+#rgb .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; margin-bottom: 12px; }
+#rgb h2 { margin: 0; }
+#takt { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 20px; }
+#takt i { width: 16px; height: 16px; border-radius: 50%; background: var(--slot); box-shadow: 0 0 0 1px var(--edge); }
+#takt b { font-feature-settings: "tnum"; min-width: 1.8em; text-align: right; }
+.cols { display: grid; gap: 14px 40px; grid-template-columns: minmax(0, 1fr); }
+.cols .btn { margin-bottom: 0; }
+#lampe { margin: 14px 0 10px; }
+.knob { display: grid; grid-template-columns: 7.6em minmax(0, 1fr) 3.4em; gap: 12px; align-items: center; }
+.knob output { text-align: right; font-weight: 700; font-feature-settings: "tnum"; }
+#big { position: fixed; inset: 0; z-index: 10; background: #000; cursor: pointer; }
+#wall { width: 100%; height: 100%; }
+#big button { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: #000c; color: #fff; border-color: #fff8; animation: weg .6s 3s forwards; }
+#big button:focus-visible { animation: none; }
+@keyframes weg { to { opacity: 0; } }
 body.drop { outline: 6px solid var(--red); outline-offset: -6px; }
 
 @media (min-width: 560px) {
@@ -142,8 +162,11 @@ body.drop { outline: 6px solid var(--red); outline-offset: -6px; }
   main { grid-template-columns: minmax(0, 1fr) 340px; padding: 28px 32px 48px; }
   header { grid-column: 1 / -1; }
   h1 { font-size: 44px; }
+  #rim { --out: 30px; }
+  #rgb { grid-column: 1 / -1; }
+  .cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
@@ -154,10 +177,10 @@ body.drop { outline: 6px solid var(--red); outline-offset: -6px; }
   </header>
 
   <section aria-label="Equalizer">
-    <div class="glass">
+    <div id="rim"><canvas id="halo" width="120" height="60" aria-hidden="true"></canvas><div class="glass">
       <div><span id="title">Demo-Beat</span><span id="lamp">Übersteuert</span><span id="clock">0:00</span></div>
       <canvas id="view" role="img" aria-label="Spektrum der Musik mit der eingestellten Klangkurve"></canvas>
-    </div>
+    </div></div>
     <div id="faders"></div>
     <div class="row" id="tools">
       <button class="btn" id="undo" type="button" disabled>Rückgängig</button>
@@ -197,7 +220,34 @@ body.drop { outline: 6px solid var(--red); outline-offset: -6px; }
       <form id="save"><input id="name" maxlength="24" autocomplete="off" placeholder="Name für deinen Klang" aria-label="Name für deinen Klang"><button class="btn">Speichern</button></form>
     </section>
   </aside>
+
+  <section id="rgb">
+    <div class="head">
+      <h2>RGB-Licht im Takt</h2>
+      <p id="takt"><i></i><b id="bpm">–</b> BPM</p>
+      <button class="switch" id="light" type="button" role="switch" aria-checked="true"><i></i><span>Licht an</span></button>
+    </div>
+    <div class="cols">
+      <div>
+        <div class="row" id="modes" role="group" aria-label="Lichteffekt"></div>
+        <button class="btn main" id="lampe" type="button">Als Lampe im Vollbild</button>
+        <p>Das Licht pulsiert höchstens dreimal pro Sekunde. Wer Flackern nicht verträgt, stellt die Beat-Stärke auf 0.</p>
+      </div>
+      <div>
+        <label class="knob"><span>Rot</span><input type="range" id="r" min="0" max="255" style="--c:#e5262b"><output for="r"></output></label>
+        <label class="knob"><span>Grün</span><input type="range" id="g" min="0" max="255" style="--c:#1fa84a"><output for="g"></output></label>
+        <label class="knob"><span>Blau</span><input type="range" id="b" min="0" max="255" style="--c:#2b62ff"><output for="b"></output></label>
+      </div>
+      <div>
+        <label class="knob"><span>Helligkeit</span><input type="range" id="bright" min="5" max="100"><output for="bright"></output></label>
+        <label class="knob"><span>Beat-Stärke</span><input type="range" id="beat" min="0" max="100"><output for="beat"></output></label>
+        <label class="knob"><span>Licht verzögern</span><input type="range" id="bt" min="0" max="400" step="10"><output for="bt"></output></label>
+        <p>Verzögern hilft, wenn der Ton über eine Bluetooth-Box später ankommt als das Licht.</p>
+      </div>
+    </div>
+  </section>
 </main>
+<div id="big" role="dialog" aria-label="Lampe" hidden><canvas id="wall" width="30" height="1"></canvas><button class="btn" id="bigoff" type="button">Zum Schließen tippen</button></div>
 
 <script>
 {
@@ -225,7 +275,9 @@ const dB = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1).repl
 const time = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '';
 
 // ---------- Einstellungen (überstehen das Neuladen)
-const st = { gains: [...PRESETS.Rock], on: true, guard: true, volume: 80, own: {} };
+const MODES = { welle: 'Welle', wechsel: 'Farbwechsel', regen: 'Regenbogen', spektrum: 'Spektrum', farbe: 'Eine Farbe' };
+const st = { gains: [...PRESETS.Rock], on: true, guard: true, volume: 80, own: {},
+  rgb: { on: true, mode: 'welle', r: 255, g: 40, b: 120, bright: 90, beat: calm.matches ? 0 : 75, bt: 0 } };   // „wenig Bewegung“ am Gerät: erst mal ohne Pulsieren
 try {
   const old = JSON.parse(localStorage.getItem(KEY) || '{}');
   const ok = g => Array.isArray(g) && g.length === 10 && g.every(v => Number.isFinite(v) && Math.abs(v) <= MAX);
@@ -233,6 +285,10 @@ try {
   for (const k of ['on', 'guard']) if (typeof old[k] === 'boolean') st[k] = old[k];
   if (Number.isFinite(old.volume)) st.volume = clamp(old.volume, 0, 100);
   for (const [n, g] of Object.entries(old.own || {})) if (ok(g)) st.own[n] = g;
+  const o = old.rgb || {};
+  if (typeof o.on === 'boolean') st.rgb.on = o.on;
+  if (Object.hasOwn(MODES, o.mode)) st.rgb.mode = o.mode;
+  for (const [k, top] of [['r', 255], ['g', 255], ['b', 255], ['bright', 100], ['beat', 100], ['bt', 400]]) if (Number.isFinite(o[k])) st.rgb[k] = clamp(o[k], 0, top);
 } catch { /* kein Speicher (z. B. privater Modus): dann eben mit Startwerten */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* siehe oben */ } };
 
@@ -255,9 +311,79 @@ const headroom = () => {                                   // so viel leiser, wi
   return top;
 };
 
+// ---------- Takt finden: Anschläge messen → Tempo über Selbstähnlichkeit → Schläge vorausberechnen, damit das Licht nicht hinterherhinkt
+class Takt {
+  constructor(rate) {
+    this.hop = 512; this.hz = rate / this.hop; this.size = Math.round(this.hz * 8.5);
+    this.low = 1 - Math.exp(-2 * Math.PI * 150 / rate); this.high = 1 - Math.exp(-2 * Math.PI * 2500 / rate);
+    this.o = new Float32Array(this.size); this.reset();
+  }
+  reset() { this.score = new Float32Array(201); this.bpm = 0; this.jump(); }          // neuer Song
+  jump() {                                                                             // Sprung im Song: Tempo behalten, Lage neu suchen
+    this.o.fill(0); this.n = this.c = this.l1 = this.l2 = this.h1 = this.eL = this.eH = this.avg = this.odd = 0;
+    this.L = [0, 0]; this.H = [0, 0]; this.top = 0.02; this.next = 0; this.hit = this.last = -9; this.sure = 0;
+  }
+  feed(x, end) {                                                                       // x: neue Töne, end: Zeit des letzten
+    for (let i = 0; i < x.length; i++) {
+      this.l1 += (x[i] - this.l1) * this.low; this.l2 += (this.l1 - this.l2) * this.low; this.h1 += (x[i] - this.h1) * this.high;
+      this.eL += this.l2 ** 2; this.eH += (x[i] - this.h1) ** 2;
+      if (++this.c === this.hop) this.step(end - (x.length - 1 - i) / (this.hz * this.hop));
+    }
+  }
+  step(t) {
+    const l = Math.sqrt(this.eL / this.hop), h = Math.sqrt(this.eH / this.hop);
+    this.c = this.eL = this.eH = 0; this.top = Math.max(0.004, this.top * 0.9985, l, h);
+    const v = (Math.max(0, l - this.L[0]) + Math.max(0, h - this.H[0])) / this.top;   // wie stark setzt gerade etwas ein?
+    this.L = [this.L[1], l]; this.H = [this.H[1], h];
+    this.o[this.n++ % this.size] = Math.tanh(v * 2.5); this.t = t; this.avg += (v - this.avg) * 0.02;
+    if (v > this.avg * 2.5 + 0.1 && t - this.hit > 0.34) this.hit = t;
+    if (this.n % 32 === 0) this.plan();
+  }
+  plan() {
+    const m = Math.min(this.n, this.size), x = new Float32Array(m); let mean = 0, zero = 0;
+    for (let i = 0; i < m; i++) mean += x[i] = this.o[(this.n - m + i) % this.size]; mean /= m;
+    for (const v of x) zero += (v - mean) ** 2; zero /= m;
+    if (zero < 1e-5) { this.sure = 0; return; }                                         // Stille
+    const at = (a, p) => { const i = Math.floor(p); return i + 1 < a.length ? a[i] + (a[i + 1] - a[i]) * (p - i) : 0; };
+    if (m > this.hz * 2.6) {
+      const ac = new Float32Array(Math.min(Math.floor(m * 0.8), Math.ceil(this.hz * 3.3)));
+      for (let l = 0; l < ac.length; l++) { let s = 0; for (let i = l; i < m; i++) s += (x[i] - mean) * (x[i - l] - mean); ac[l] = s / (m - l) / zero; }
+      const w = [0, 1, 1, 0.5, 1.3]; let best = 0, top = -1;
+      for (let i = 0; i <= 200; i++) {                                                  // 75 bis 175 BPM in halben Schritten
+        const bpm = 75 + i / 2, p = 60 / bpm * this.hz; let s = 0, sum = 0;
+        for (let k = 1; k <= 4 && k * p < ac.length - 1; k++) { s += at(ac, k * p) * w[k]; sum += w[k]; }
+        s = s / sum * Math.exp(-0.5 * (Math.log2(bpm / 115) / 0.75) ** 2);
+        this.score[i] += (s - this.score[i]) * (this.bpm ? 0.25 : 1);
+        const v = this.score[i] * (Math.abs(bpm - this.bpm) < 3 ? 1.15 : 1);
+        if (v > top) { top = v; best = i; }
+      }
+      const [a, b, c] = [this.score[best - 1] ?? 0, this.score[best], this.score[best + 1] ?? 0], bend = a - 2 * b + c;
+      this.bpm = 75 + (best + (bend < 0 ? Math.max(-1, Math.min(1, (a - c) / 2 / bend)) : 0)) / 2; this.sure = this.score[best];
+    }
+    if (!this.bpm || m < this.hz * 1.2) return;
+    const p = 60 / this.bpm * this.hz; let lag = 0, top = -1;                           // Lage: wo sitzen die Schläge?
+    for (let d = 0; d < p; d++) {
+      let s = 0; for (let k = 0; k < 8 && d + k * p < m - 2; k++) s += (at(x, m - 1 - d - k * p) + 0.5 * at(x, m - 2 - d - k * p) + 0.5 * at(x, m - d - k * p)) * 0.88 ** k;
+      if (s > top) { top = s; lag = d; }
+    }
+    const per = 60 / this.bpm, found = this.t - (lag + 2.3) / this.hz + per;            // Anschlag liegt etwas vor dem Ende des Messfensters
+    let off = ((found - this.next) % per + per) % per; if (off > per / 2) off -= per;
+    if (!this.next || Math.abs(off) < per * 0.15) { this.next = this.next ? this.next + off * 0.35 : found; this.odd = 0; }
+    else if (++this.odd > 3) { this.next += off; this.odd = 0; }                        // mehrfach anders gemessen: neu einrasten
+  }
+  beat(t) {                                                                            // genau einmal wahr pro Schlag, nie öfter als etwa 3-mal pro Sekunde
+    if (this.next && this.sure > 0.1) {
+      if (t < this.next) return false;
+      const per = 60 / this.bpm; while (this.next <= t) this.next += per;
+      if (t - this.last < 0.334) return false;
+    } else if (this.hit <= this.last || t - this.hit > 0.3 || t - this.last < 0.34) return false;
+    this.last = t; return true;
+  }
+}
+
 // ---------- Ton: Quelle → Vorstufe → 10 Filter → Messung → Lautstärke → Lautsprecher
 const audio = new Audio();
-let ctx, pre, filters, meter, out, wave, spec, tabStream = null, tabNode = null;
+let ctx, pre, filters, meter, out, wave, spec, lag, ear, ring, takt, tabStream = null, tabNode = null;
 function wire() {
   if (ctx) return;
   ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
@@ -267,6 +393,9 @@ function wire() {
   filters = BANDS.map(f => { const n = ctx.createBiquadFilter(); n.type = 'peaking'; n.frequency.value = f; n.Q.value = Q; return n; });
   ctx.createMediaElementSource(audio).connect(pre);
   [pre, ...filters, meter, out, ctx.destination].reduce((a, b) => (a.connect(b), b));
+  // Ohr für den Takt: vor den Filtern abgegriffen und so verzögert, wie der Ton bis zum Lautsprecher braucht
+  lag = ctx.createDelay(1); ear = ctx.createAnalyser(); ear.fftSize = 32768; ring = new Float32Array(ear.fftSize);
+  pre.connect(lag).connect(ear); takt = new Takt(ctx.sampleRate);
   apply(true);
 }
 function apply(now) {
@@ -324,7 +453,7 @@ const say = t => { $('msg').textContent = t; };
 function load(i, start) {
   cur = i;
   const s = songs[i];
-  if (s.url && audio.src !== s.url) audio.src = s.url;
+  if (s.url && audio.src !== s.url) { audio.src = s.url; takt?.reset(); }
   audio.loop = !!s.demo || $('loop').getAttribute('aria-pressed') === 'true';
   if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: s.name, artist: 'Nova Equalizer' });
   list(); clock();
@@ -402,8 +531,8 @@ async function startTab() {
     });
   } catch (e) { if (e.name !== 'NotAllowedError') say('Der Tab-Ton ließ sich nicht starten.'); return; }
   if (!s.getAudioTracks().length) { s.getTracks().forEach(t => t.stop()); say('Es kam kein Ton mit. Wähle einen Tab und gib den Tab-Ton mit frei.'); return; }
-  audio.pause(); wire(); await ctx.resume();
-  tabStream = s; tabNode = ctx.createMediaStreamSource(s); tabNode.connect(pre);
+  soon = false; audio.pause(); wire(); await ctx.resume();
+  takt.reset(); tabStream = s; tabNode = ctx.createMediaStreamSource(s); tabNode.connect(pre);
   s.getTracks().forEach(t => { t.onended = stopTab; });
   $('tab').setAttribute('aria-pressed', true); list(); clock(); icon(); run();
 }
@@ -514,27 +643,108 @@ function measure(now) {
   let top = 0; for (const s of wave) top = Math.max(top, Math.abs(s));
   if (top * out.gain.value > 1) lampUntil = now + 900;
 }
+// ---------- RGB-Licht
+const led = Array.from({ length: 30 }, () => ({ r: 0, g: 0, b: 0, a: 0 })), soft = new Float32Array(30), rgb = st.rgb;
+const hc = $('halo').getContext('2d'), wc = $('wall').getContext('2d'), mask = document.createElement('canvas');
+let soundNow = 0, drift = null, heard = 0, nr = 0, since = -9, checks = 0;
+const paint = (L, h) => { const f = n => { const k = (n + h * 6) % 6; return Math.round(255 * clamp(Math.abs(k - 3) - 1, 0, 1)); }; L.r = f(0); L.g = f(4); L.b = f(2); };   // Farbton 0–1 → R, G, B
+const still = () => calm.matches && !(rgb.on && rgb.beat);
+function listen(now) {
+  const t = ctx.currentTime, raw = t - now / 1000;
+  if (drift === null || Math.abs(raw - drift) > 0.25) drift = raw; else drift += (raw - drift) * 0.08;      // currentTime springt in Blöcken: glätten
+  soundNow = now / 1000 + drift;
+  if (checks++ % 60 === 0) {
+    const d = clamp((ctx.baseLatency || 0) + (ctx.outputLatency || 0) + rgb.bt / 1000, 0, 1);
+    if (Math.abs(d - lag.delayTime.value) > 0.01) lag.delayTime.value = d;
+  }
+  const fresh = clamp(Math.round((t - heard) * ctx.sampleRate), 0, ring.length);
+  if (fresh) { ear.getFloatTimeDomainData(ring); takt.feed(ring.subarray(ring.length - fresh), t); heard = t; }
+  if (takt.beat(soundNow + 0.015)) { nr++; since = soundNow; }
+}
+function lights(live) {
+  const s = rgb.beat / 100, base = 1 - s * 0.8, per = takt?.bpm ? 60 / takt.bpm : 0.5, age = live ? Math.max(0, soundNow - since) : 9;
+  const hue = n => (n * 0.382 + 0.92) % 1, puls = late => base + (1 - base) * (age < late ? 0 : Math.exp(-(age - late) * 5));
+  for (let i = 0; i < 30; i++) {
+    const L = led[i], x = (i + 0.5) / 30, far = Math.abs(x - 0.5) * per;                                   // Welle: von der Mitte nach außen in einem halben Schlag
+    L.a = puls(0);
+    if (rgb.mode === 'farbe') { L.r = rgb.r; L.g = rgb.g; L.b = rgb.b; }
+    else if (!live) { paint(L, x * 0.9); L.a = 0.8; }
+    else if (rgb.mode === 'welle') { paint(L, hue(age >= far ? nr : nr - 1)); L.a = age < far ? base : puls(far); }
+    else if (rgb.mode === 'wechsel') paint(L, hue(nr));
+    else if (rgb.mode === 'regen') paint(L, (x * 0.8 + 8 - (nr + Math.min(1, age / per)) / 8 % 8) % 1);
+    else { paint(L, x * 0.72); soft[i] += (level[i] - soft[i]) * 0.25; L.a = 0.6 + (soft[i] ** 1.3 * 1.5 - 0.6) * s; }
+    if (!live && rgb.mode === 'farbe') L.a = 0.8;
+    L.a = rgb.on ? clamp(L.a, 0, 1) * rgb.bright / 100 : 0;
+  }
+  const mix = (a, b, c) => `rgb(${[0, 1, 2].map(k => Math.round([a, b, c].reduce((v, L) => v + L['rgb'[k]] * L.a, 0) / 3)).join()})`;
+  cols.forEach((c, i) => rgb.on ? c.style.setProperty('--led', mix(led[i * 3], led[i * 3 + 1], led[i * 3 + 2])) : c.style.removeProperty('--led'));
+  const w = $('halo').width, h = $('halo').height, g = hc.createLinearGradient(0, 0, w, 0);
+  led.forEach((L, i) => g.addColorStop((i + 0.5) / 30, `rgba(${L.r},${L.g},${L.b},${L.a.toFixed(3)})`));
+  hc.globalCompositeOperation = 'source-over'; hc.clearRect(0, 0, w, h); hc.fillStyle = g; hc.fillRect(0, 0, w, h);
+  hc.globalCompositeOperation = 'destination-in'; hc.drawImage(mask, 0, 0);
+  if (!$('big').hidden) led.forEach((L, i) => { wc.fillStyle = `rgb(${Math.round(L.r * L.a)},${Math.round(L.g * L.a)},${Math.round(L.b * L.a)})`; wc.fillRect(i, 0, 1, 1); });
+  $('takt').firstChild.style.background = live && rgb.on && age < 0.14 ? `rgb(${led[15].r},${led[15].g},${led[15].b})` : '';
+  const b = live && takt.bpm && takt.sure > 0.1 ? String(Math.round(takt.bpm)) : '–';
+  if ($('bpm').textContent !== b) $('bpm').textContent = b;
+}
+function rim() {                                                                                           // Maske: außen an der Anzeige hell, zum Rand hin aus
+  const r = $('halo').getBoundingClientRect(), w = mask.width = $('halo').width, h = mask.height = $('halo').height, m = mask.getContext('2d'), d = m.createImageData(w, h);
+  const out = parseFloat(getComputedStyle($('rim')).getPropertyValue('--out'));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const px = (x + 0.5) / w * r.width, py = (y + 0.5) / h * r.height;
+    const dx = Math.max(0, out + 6 - px, px - (r.width - out - 6)), dy = Math.max(0, out + 6 - py, py - (r.height - out - 6));
+    d.data[(y * w + x) * 4 + 3] = 255 * clamp(1 - (Math.hypot(dx, dy) - 5) / out, 0, 1) ** 1.4;
+  }
+  m.putImageData(d, 0, 0);
+}
+function showRgb() {
+  document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === rgb.mode));
+  $('light').setAttribute('aria-checked', rgb.on); $('light').lastChild.textContent = rgb.on ? 'Licht an' : 'Licht aus';
+  for (const k of ['r', 'g', 'b', 'bright', 'beat', 'bt']) { $(k).value = rgb[k]; fill($(k)); $(k).nextElementSibling.textContent = rgb[k] + (k === 'bt' ? ' ms' : k.length > 1 ? ' %' : ''); }
+  run();
+}
+$('modes').append(...Object.entries(MODES).map(([m, n]) => { const b = el('button', 'btn', n); b.type = 'button'; b.dataset.m = m; b.onclick = () => { rgb.mode = m; showRgb(); store(); }; return b; }));
+$('light').onclick = () => { rgb.on = !rgb.on; showRgb(); store(); };
+for (const k of ['r', 'g', 'b', 'bright', 'beat', 'bt']) $(k).oninput = () => { rgb[k] = +$(k).value; if (k.length === 1) rgb.mode = 'farbe'; checks = 0; showRgb(); store(); };
+
+// Vollbild-Lampe: Handy hinlegen, Raum leuchtet mit
+let wake = null;
+function lamp(on) {
+  if (on === !$('big').hidden) return;
+  $('big').hidden = !on; document.documentElement.style.overflow = on ? 'hidden' : '';
+  if (on) {
+    if (!rgb.on) { rgb.on = true; showRgb(); store(); }
+    $('big').requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+    navigator.wakeLock?.request('screen').then(w => { if ($('big').hidden) w.release(); else wake = w; }, () => {});
+    $('bigoff').focus({ preventScroll: true });
+  } else { wake?.release(); wake = null; if (document.fullscreenElement) document.exitFullscreen(); $('lampe').focus({ preventScroll: true }); }
+  run();
+}
+$('lampe').onclick = () => lamp(true); $('big').onclick = () => lamp(false);
+addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) lamp(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape') lamp(false); });
+
 function tick(now) {
   frame = 0;
   const live = tabStream || !audio.paused;
-  if (calm.matches && live && now - lastDraw < 400) { frame = requestAnimationFrame(tick); return; }
+  if (still() && live && now - lastDraw < 400) { frame = requestAnimationFrame(tick); return; }
   lastDraw = now;
   let busy = live;
   for (let i = 0; i < 10; i++) {
     const to = st.on ? st.gains[i] : 0, d = to - drawn[i];
     if (calm.matches || Math.abs(d) < 0.02) drawn[i] = to; else { drawn[i] += d * 0.3; busy = true; }
   }
-  if (live) measure(now);
+  if (live) { measure(now); listen(now); }
   else for (let i = 0; i < 30; i++) { level[i] = Math.max(0, level[i] - 0.04); peak[i] = Math.max(0, peak[i] - 0.04); if (peak[i]) busy = true; }
   $('lamp').classList.toggle('on', now < lampUntil);
   if (now < lampUntil) busy = true;
-  clock(); draw();
+  clock(); draw(); lights(live);
   if (busy) frame = requestAnimationFrame(tick);              // steht alles still, ruht auch die Anzeige
 }
 const run = () => { if (!frame) frame = requestAnimationFrame(tick); };
 const sizer = new ResizeObserver(() => {
   const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-  W = r.width; H = r.height; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g2.setTransform(d, 0, 0, d, 0, 0); draw();
+  W = r.width; H = r.height; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g2.setTransform(d, 0, 0, d, 0, 0); rim(); draw(); lights(tabStream || !audio.paused);
 });
 
 // ---------- Bedienung
@@ -554,6 +764,7 @@ $('volume').value = st.volume; fill($('volume'));
 $('volume').oninput = () => { st.volume = +$('volume').value; fill($('volume')); apply(); store(); };
 $('file').onchange = e => { add(e.target.files); e.target.value = ''; };
 audio.onplay = audio.onpause = () => { icon(); run(); };
+audio.onseeking = () => takt?.jump();
 audio.onended = () => { if (songs.length > 2 && (cur < songs.length - 1 || $('mix').getAttribute('aria-pressed') === 'true')) step(1); };
 audio.onloadedmetadata = () => { songs[cur].len = audio.duration; list(); clock(); };
 audio.onerror = () => { if (audio.getAttribute('src')) say(`„${songs[cur].name}“ kann dein Browser nicht abspielen.`); };
@@ -563,7 +774,7 @@ addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classLi
 addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drop'); add(e.dataTransfer.files); });
 if ('mediaSession' in navigator) for (const [a, f] of [['play', play], ['pause', () => audio.pause()], ['nexttrack', () => step(1)], ['previoustrack', () => step(-1)]]) try { navigator.mediaSession.setActionHandler(a, f); } catch { /* kennt dieser Browser nicht */ }
 
-presets(); icon(); sizer.observe(cv); load(0);
+presets(); showRgb(); icon(); sizer.observe(cv); load(0);
 demo().then(url => { songs[0].url = url; if (cur === 0) load(0, soon); }, () => say('Der Demo-Beat ließ sich nicht erzeugen. Eigene Songs gehen trotzdem.'));
 }
 </script>
