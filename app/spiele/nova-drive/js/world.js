@@ -35,7 +35,7 @@ vec3 atNrm(sampler2D t, vec2 uv) {
 `;
 
 const AO_DIST = [5, 12, 26, 55];
-export const EVENT_COLORS = { race: '#7a6bff', trap: '#ff9a1f', drift: '#ff3d9a', jump: '#ffd400', speed: '#2ee6a6' };
+export const EVENT_COLORS = { race: '#7a6bff', trap: '#ff9a1f', drift: '#ff3d9a', jump: '#ffd400', speed: '#2ee6a6', chase: '#ff2e4d' };
 
 export class Scenery {
   constructor(scene, world, T, quality) {

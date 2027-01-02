@@ -2,6 +2,19 @@
 
 Neueste Änderungen oben. Jede Zeile mit Hash ist ein Commit im Repo.
 
+## 02.01.2027
+- **Nova Drive: Verfolgungsjagd** (neuer Event-Typ 🦅, drei Orte): drei „Nachtfalken“ jagen den Spieler mit echter
+  Fahrphysik. Sie suchen sich mehrmals pro Sekunde einen freien Weg um Häuser, Bäume, Wasser und Steilhänge, kesseln
+  von links, hinten und rechts ein, setzen zurück, wenn sie festhängen, und schneiden schnellen Autos von vorn den
+  Weg ab. Rempler und Stehenbleiben füllen die Erwischt-Anzeige; Sterne für 40/80/120 s. Leistung richtet sich nach
+  dem eigenen Auto und der Schwierigkeit. Gemessen: stehen bleiben ≈ 10 s, gemütlich 30–60 s, gut gefahren entkommt
+  man; 0,1–0,4 ms Rechenzeit je Bild. Neuer Erfolg „Entwischt“.
+- **Mehrspieler: Fangen** (Knopf im Raum): einer ist dran und muss die anderen berühren, nach 3 Minuten gewinnt, wer
+  am kürzesten dran war. Gleiche Fahrleistung und gleiches Wetter für alle, gemeinsame Uhr; nur das Gerät des Fängers
+  meldet eine Berührung, daher stehen überall dieselben Zeiten. Steigt der Fänger aus, ist ein anderer dran.
+- Fehler behoben: Im Fotomodus stand die Kamera während eines Mehrspieler-Rennens still.
+- Tests: `jagd.mjs`, `fangen.mjs` (drei Browser, falsche Uhren, Netzverzögerung).
+
 ## 31.12.2026
 - **Nova Drive: Jahreszeiten.** Die Insel folgt dem Kalender (Einstellungen → Jahreszeit: Automatisch oder fest) und
   schaltet sofort um. **Winter**: Schneedecke auf Gelände, Dächern, Felsen und Bäumen, geräumte Straßen mit

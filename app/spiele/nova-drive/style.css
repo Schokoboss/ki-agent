@@ -516,3 +516,19 @@ body[data-control="wheel"] #c-wheel { display: block; }
 .wc-bar b { display: none; position: absolute; top: -2px; bottom: -2px; left: 50%; width: 2px; background: #fff; }
 .wc-bar.center b { display: block; }
 #wc-live { text-align: center; min-height: 1.2em; }
+
+/* Fangen und Verfolgungsjagd */
+#tag { position: absolute; top: calc(8px + var(--st)); left: 50%; transform: translateX(-50%); min-width: 190px; text-align: center; background: rgba(10,8,24,.6); border: 1px solid rgba(255,255,255,.2); padding: 6px 18px 8px; border-radius: 14px; }
+#tag.alarm { border-color: #ff2e4d; box-shadow: 0 0 18px rgba(255,46,77,.45); }
+#tag-role { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #ffb3bf; white-space: nowrap; }
+#tag.alarm #tag-role { color: #ff5f78; }
+#tag-time { font-size: 26px; font-weight: 700; font-style: italic; line-height: 1.1; }
+#tag-sub { font-size: 12px; white-space: nowrap; opacity: .9; }
+#tag-sub i { display: inline-block; width: 13px; height: 18px; margin-right: 5px; vertical-align: -4px; background: #ff5f78; clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
+#tag-meter { height: 6px; margin-top: 5px; border-radius: 4px; background: rgba(255,255,255,.16); overflow: hidden; }
+#tag-bar { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #ffb020, #ff2e4d); transition: width .15s; }
+#tag.mp #tag-meter { display: none; }
+#fang-table { display: flex; flex-direction: column; gap: 5px; }
+#fang-table .row { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; padding: 7px 12px; border-radius: 8px; background: rgba(255,255,255,.06); }
+#fang-table .row.me { background: linear-gradient(100deg, rgba(255,61,127,.45), rgba(122,107,255,.45)); font-weight: 700; }
+#fang-reward { text-align: center; color: var(--gold); font-weight: 700; }

@@ -68,6 +68,15 @@ Lenkrad
   Force-Feedback gibt es im Browser leider nicht.
   Am Handy: Einstellungen → Lenkung → „Lenkrad“ – Touch-Lenkrad unten links, am Kranz greifen und drehen.
 
+Verfolgungsjagd und Fangen
+--------------------------
+  🦅 Verfolgungsjagd (drei rote Lichtsäulen: Altstadt, Wald, Ostküste): Drei „Nachtfalken“ jagen dich quer über die
+  Insel. Rempler und Stehenbleiben füllen die Erwischt-Anzeige, Abstand leert sie langsam. 40/80/120 Sekunden
+  durchhalten = 1/2/3 Sterne, nach 120 Sekunden bist du entkommen. Sie sind etwa so schnell wie dein Auto.
+  ✋ Fangen (Mehrspieler, ab 2 Spielern): im Raum auf „Fangen“ tippen. Einer wird ausgelost und muss die anderen
+  mit dem Auto berühren – dann ist der Nächste dran. Die Läufer haben 6 Sekunden Vorsprung, der rote Pfeil zeigt den
+  Fänger. Nach 3 Minuten gewinnt, wer am kürzesten dran war. Dabei sind alle Autos gleich schnell.
+
 Jahreszeiten, Winter und Silvester
 ----------------------------------
   Die Insel folgt dem Kalender: Frühling, Sommer, Herbst, Winter (oder fest: Einstellungen → Jahreszeit).

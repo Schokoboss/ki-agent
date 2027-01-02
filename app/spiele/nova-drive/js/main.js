@@ -20,6 +20,7 @@ import { Economy, PRIZES, daysToMonday } from './economy.js';
 import { RoadGraph, NavRibbon, RaceLine, say, fmtDist, TURN_ICON, turnText } from './nav.js';
 import { Net } from './net.js';
 import { Flight } from './flight.js';
+import { Fangen } from './fangen.js';
 import { Winter } from './winter.js';
 import { Silvester } from './silvester.js';
 import { SEASONS, SEASON_NAMES, seasonOfDate, seasonMap, Flocken } from './jahreszeit.js';
@@ -168,6 +169,7 @@ class Game {
     this.net = new Net(this);
     this.ach = new Achievements(this);
     this.flight = new Flight(this); // Admin: frei fliegen
+    this.fangen = new Fangen(this); // Verfolgungsjagd und Fangen im Mehrspieler
     this.eco = new Economy(this);
     this.graph = new RoadGraph(this.world);
     this.ribbon = new NavRibbon(this.scene, this.world);
@@ -543,6 +545,7 @@ class Game {
 
   teleport(x, z, yaw) {
     if (this.flight.on) this.flight.stop();
+    this.fangen.stop('Schnellreise – Fangen beendet');
     this.car.reset(x, z, yaw);
     this.tm.clear();
     this.camYaw = yaw;
@@ -596,7 +599,7 @@ class Game {
     const hudOn = !name;
     $('hud').hidden = !hudOn;
     if (name === 'title') { this.state = 'title'; this.titleT = 0; }
-    if (name === 'garage') { if (this.flight.on) this.flight.stop(); this.openGarage(); }
+    if (name === 'garage') { if (this.flight.on) this.flight.stop(); this.fangen.stop('Fangen beendet'); this.openGarage(); }
     if (name === 'map') this.openMap();
     if (name === 'settings') this.openSettings();
     if (name === 'daily') this.openDaily();
@@ -738,7 +741,8 @@ class Game {
     if (this.state !== 'free' && this.state !== 'race') return;
     this.prevState = this.state;
     this.state = 'paused';
-    $('p-abort').hidden = !this.events.race;
+    $('p-abort').hidden = !this.events.race && !this.fangen.on;
+    $('p-abort').textContent = this.fangen.on ? (this.fangen.mp ? 'Fangen verlassen' : 'Jagd abbrechen') : 'Rennen abbrechen';
     $('p-restart').hidden = !this.events.race;
     this.showScreen('pause');
     this.audio.updateCar(this.car, { throttle: 0 }, false, this.carStyle);
@@ -816,7 +820,7 @@ class Game {
     });
     click('h-full', () => this.toggleFull());
     click('cine-skip', () => { this.skipCine = true; });
-    click('prompt-go', () => { const ev = this.events.byId($('prompt').dataset.id); if (ev) this.events.startRace(ev); });
+    click('prompt-go', () => { const ev = this.events.byId($('prompt').dataset.id); if (ev && ev.type === 'chase') this.fangen.startSolo(ev); else if (ev) this.events.startRace(ev); });
     // Pause
     click('p-resume', () => this.resume());
     click('p-photo', () => this.openPhoto());
@@ -829,9 +833,9 @@ class Game {
     click('p-garage', () => { if (this.events.race) this.events.endRace(true); this.backTo = 'game'; this.showScreen('garage'); });
     click('p-map', () => { this.backTo = 'pause'; this.showScreen('map'); });
     click('p-settings', () => { this.backTo = 'pause'; this.showScreen('settings'); });
-    click('p-abort', () => { this.events.endRace(true); this.resume(); this.state = 'free'; });
+    click('p-abort', () => { this.fangen.stop(); this.events.endRace(true); this.resume(); this.state = 'free'; });
     click('p-restart', () => { const r = this.events.race, ev = r.ev, gd = r.ghostData, ch = r.champ; this.events.endRace(true); this.events.startRace(ev, gd, ch ? { champ: { ...ch, counted: false } } : {}); });
-    click('p-title', () => { if (this.events.race) this.events.endRace(true); this.spawnAtFestival(); this.showScreen('title'); });
+    click('p-title', () => { this.fangen.stop(); if (this.events.race) this.events.endRace(true); this.spawnAtFestival(); this.showScreen('title'); });
     // Ergebnisse
     click('res-continue', () => { this.events.endRace(); this.setState('free'); });
     click('res-again', () => {
@@ -1015,12 +1019,17 @@ class Game {
       else if (kind === 'joined') this.hud.toast(`👥 ${data.name} ist dabei`, 'info');
       else if (kind === 'left') this.hud.toast(`👥 ${data.name} hat den Raum verlassen`, 'info');
       else if (kind === 'event' && data.type === 'race') this.joinRemoteRace(data);
+      else if (kind === 'event' && data.type === 'tag') this.joinTag(data);
+      else if (kind === 'event' && data.type === 'tagp') this.fangen.onPass(data);
       else if (kind === 'version') this.hud.toast(`👥 ${data.name || 'Ein Mitspieler'} hat eine andere Spielversion – bitte bei beiden neu laden, sonst stimmen Plätze und Zeiten nicht`, 'warn');
     });
     click('mp-create', () => this.mpCreate());
     click('mp-join', () => this.mpJoin());
     click('mp-leave', () => { n.leave(); history.replaceState(null, '', location.href.split('#')[0]); this.mpMsg(''); this.renderMP(); });
     click('mp-share', () => this.mpShare());
+    click('mp-tag', () => { if (this.save.current && this.leaveAll()) this.fangen.startMp(); });
+    click('fang-again', () => { if (this.leaveAll()) this.fangen.startMp(); });
+    click('fang-go', () => this.setState('free'));
     click('mp-copy', () => { (navigator.clipboard ? navigator.clipboard.writeText(n.room) : Promise.reject()).then(() => this.hud.toast('Code kopiert', 'info'), () => {}); });
     click('mp-drive', () => { if (this.state === 'title') $('t-drive').click(); else this.back(); });
     $('mp-code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); this.mpJoin(); } });
@@ -1070,7 +1079,7 @@ class Game {
     else if (navigator.clipboard) navigator.clipboard.writeText(/^https?:/.test(location.protocol) ? text + '\n' + url : text).then(() => this.hud.toast('Einladung kopiert – schick sie deinen Freunden!', 'info'), () => {});
   }
   renderMP() {
-    const n = this.net, on = !!n.room;
+    const n = this.net, on = !!n.room; $('mp-tag').disabled = !n.peers.size;
     $('mp-out').hidden = on; $('mp-in').hidden = !on;
     if (document.activeElement !== $('mp-name')) $('mp-name').value = this.settings.name || '';
     $('mp-ai').checked = !!this.settings.mpAI;
@@ -1092,6 +1101,28 @@ class Game {
     el.hidden = !n.room;
     if (n.room) el.textContent = `👥 ${n.room} · ${n.peers.size + 1}${n.status === 'verbunden' ? '' : ' ⏳'}`;
   }
+  // alles beenden, was gerade läuft (Rennen, Wiederholung, Menü, Foto, Flug …) und ins freie Fahren wechseln
+  leaveAll() {
+    if (this.flight.on) this.flight.stop();
+    if (this.state === 'photo') { $('c').style.filter = ''; $('ph-vig').hidden = true; }
+    if (this.replay) { this.replay.finish(); this.replay = null; this.skipCine = false; this.setCine(null); }
+    if (this.rewinding) this.endRewind();
+    if (this.events.race) this.events.endRace(true);
+    this.fangen.stop();
+    this.challenge = null; this.wheelBusy = false;
+    if (this.nav) this.clearNav();
+    if (this.state === 'title') this.startDriving();
+    this.setState('free');
+    this.camYaw = undefined; this.camY = undefined;
+    return true;
+  }
+  joinTag(e) {
+    if (this.state === 'loading') return;
+    const who = this.net.peers.get(e.from), name = who ? who.name : 'Ein Mitspieler';
+    if (!this.save.current) { this.hud.toast(`${name} startet Fangen – wähl erst dein Auto`, 'warn'); return; }
+    if (!Array.isArray(e.ids) || !e.ids.includes(this.net.id)) return;
+    this.leaveAll(); this.fangen.beginMp(e);
+  }
   // ein Mitspieler hat ein Rennen gestartet → alle fahren mit, egal wo sie gerade sind
   joinRemoteRace(e) {
     if (this.flight.on) this.flight.stop();
@@ -1099,15 +1130,7 @@ class Game {
     if (!ev || this.state === 'loading') return;
     const who = this.net.peers.get(e.from), name = who ? who.name : 'Ein Mitspieler';
     if (!this.save.current) { this.hud.toast(`${name} startet ein Rennen – wähl erst dein Auto`, 'warn'); return; }
-    if (this.state === 'photo') { $('c').style.filter = ''; $('ph-vig').hidden = true; }
-    if (this.replay) { this.replay.finish(); this.replay = null; this.skipCine = false; this.setCine(null); }
-    if (this.rewinding) this.endRewind();
-    if (this.events.race) this.events.endRace(true);
-    this.challenge = null; this.wheelBusy = false;
-    if (this.nav) this.clearNav();
-    if (this.state === 'title') this.startDriving();
-    this.setState('free');
-    this.camYaw = undefined; this.camY = undefined;
+    this.leaveAll();
     this.events.startRace(ev, null, { mp: e });
     this.hud.toast(`👥 ${name} startet „${ev.name}“ – alle fahren mit!`, 'info');
   }
@@ -1512,6 +1535,7 @@ class Game {
     if (ev.type === 'trap') info = `Ziel: ${ev.stars.join(' / ')} km/h${best ? ' · Rekord ' + best + ' km/h' : ''}`;
     if (ev.type === 'drift') info = `Ziel: ${ev.stars.map(fmtNum).join(' / ')} Punkte${best ? ' · Rekord ' + fmtNum(best) : ''}`;
     if (ev.type === 'jump') info = `Ziel: ${ev.stars.join(' / ')} m${best ? ' · Rekord ' + best + ' m' : ''}`;
+    if (ev.type === 'chase') info = `Halte durch: ${ev.stars.join(' / ')} s${best ? ' · Rekord ' + best + ' s' : ''}`;
     if (ev.type === 'speed') info = `Schnitt: ${ev.stars.join(' / ')} km/h · ${((ev.to - ev.at) * ev.path.length / 1000).toFixed(1)} km${best ? ' · Rekord ' + best + ' km/h' : ''}`;
     $('mi-info').textContent = info;
     $('mi-stars').textContent = '★★★'.slice(0, st) + '☆☆☆'.slice(0, 3 - st);
@@ -1519,7 +1543,7 @@ class Game {
       this.audio.play('ui');
       if (!this.save.current) return;
       let x = ev.x, z = ev.z, yaw = ev.yaw;
-      if (ev.type === 'race' || ev.type === 'drift' || ev.type === 'trap' || ev.type === 'speed') {
+      if (ev.type !== 'jump') {
         const back = ev.type === 'trap' ? 250 : ev.type === 'drift' || ev.type === 'speed' ? 60 : 20;
         const p = ev.path.at(ev.s - back, P); x = p.x; z = p.z; yaw = Math.atan2(p.tx, p.tz);
       }
@@ -1843,7 +1867,7 @@ class Game {
   }
 
   // Jahreszeit: im Mehrspieler-Rennen die des Startenden, sonst Einstellung bzw. Datum
-  raceWx() { const r = this.events && this.events.race; return (r && r.mp && r.mp.wx) || null; }
+  raceWx() { const r = this.events && this.events.race; return (r && r.mp && r.mp.wx) || (this.fangen && this.fangen.mp && this.fangen.mp.wx) || null; }
   wantSeason() {
     const wx = this.raceWx();
     if (wx && SEASONS.includes(wx.s)) return wx.s;
@@ -2084,13 +2108,14 @@ class Game {
     this.scenery.setTime(this.scenery.time + (this.settings.time === 'dyn' && this.state !== 'paused' ? dt / 40 : 0));
     if (this.state === 'free' || this.state === 'race') this.updateDrive(dt, inp);
     else if (this.state === 'title' || this.state === 'garage') this.updateShowroom(dt);
+    else if (this.state === 'photo') this.updatePhotoCam();
     // Mehrspieler-Rennen läuft in Pause und Menüs weiter (Rennuhr, Gegner des Rennleiters, Mitspieler)
     if (this.state !== 'free' && this.state !== 'race' && this.events.race && this.events.race.mp) this.events.updateRace(dt, true);
-    else if (this.state === 'photo') this.updatePhotoCam();
     if (this.screen === 'garage' && this.state !== 'garage') this.state = 'garage';
     if (this.screen !== 'garage' && this.previewModel) this.closeGarage();
     this.audio.tick(dt);
     this.net.update(dt);
+    this.fangen.update(dt);
     if (this.state !== 'loading' && this.state !== 'title') this.ach.tick(dt);
     const cp = this.camera.position;
     this.scenery.update(dt, this.time, cp, this.audio.beat, this.car.pos);
@@ -2105,7 +2130,7 @@ class Game {
   // ---------------------------------------------------------------- Admin: Flugzeug
   // Admin-Modus: Adresse mit ?admin öffnen oder in den Einstellungen 7× schnell auf „Einstellungen“ tippen
   togglePlane() {
-    if (!this.settings.admin || this.events.race || this.state !== 'free') return;
+    if (!this.settings.admin || this.events.race || this.fangen.on || this.state !== 'free') return;
     this.audio.play('whoosh');
     if (this.flight.on) { this.flight.stop(); this.hud.toast('🚗 Gelandet – weiter mit dem Auto', 'info'); return; }
     this.events.near = null; this.hud.prompt(null); this.events.cancelSide();
@@ -2123,7 +2148,7 @@ class Game {
     // keine Events im Flug (Blitzer, Driftzonen, Scheunen, Aussichtspunkte zählen nur mit dem Auto)
   }
   adminUI() {
-    const show = !!this.settings.admin && !this.events.race && (this.state === 'free' || this.flight.on);
+    const show = !!this.settings.admin && !this.events.race && !this.fangen.on && (this.state === 'free' || this.flight.on);
     if (this._planeBtn !== show) { this._planeBtn = show; $('h-plane').hidden = !show; }
     const lbl = this.flight.on ? '🚗' : '✈';
     if (this._planeLbl !== lbl) { this._planeLbl = lbl; $('h-plane').textContent = lbl; }
@@ -2137,7 +2162,7 @@ class Game {
     if (this.replay) { this.tickReplay(dt); return; }
     if (race && race.finished && !race.replayDone && !race.replayStart && race.after > 1.2) this.startReplay(race);
     // Zurückspulen (Q / Rücktaste / Steuerkreuz ↓ / ⏪ halten)
-    const canRewind = !(race && (race.finished || !race.started || race.mp)) && this.tm.buf.length > 3;
+    const canRewind = !this.fangen.on && !(race && (race.finished || !race.started || race.mp)) && this.tm.buf.length > 3;
     if (raw.rewind && canRewind) { this.rewindStep(dt); return; }
     if (this.rewinding) this.endRewind();
     // Kamerafahrt vor dem Start: Gas, Enter oder Tippen überspringt
@@ -2147,6 +2172,7 @@ class Game {
     let inp = raw;
     // vor dem Start: keine Bremse (bei Stillstand wäre das der Rückwärtsgang) – das Auto wird unten auf dem Startplatz gehalten
     if (race && !race.started) inp = { throttle: 0, brake: 0, steer: raw.steer, handbrake: true, nitro: false, rev: raw.throttle };
+    if (this.fangen.hold) { inp = { throttle: 0, brake: 0, steer: raw.steer, handbrake: true, nitro: false }; car.vel.set(0, 0, 0); } // Fänger wartet den Vorsprung ab
     if (race && race.finished) inp = { throttle: 0.3, brake: 0, steer: 0, handbrake: false, nitro: false };
     // Bremshilfe (Rennen): zu schnell für die Kurve vor dir → automatisch bremsen (Profil = das der Ideallinie)
     this.assistBrake = 0;
@@ -2216,7 +2242,7 @@ class Game {
     this.audio.updateCar(car, raw, true, this.carStyle);
     // HUD
     this.hud.speedo(car);
-    const extra = { events: race ? null : this.events.list, ais: race ? (race.rival ? [...race.ais, race.rival] : race.ais) : null, waypoint: race ? null : this.waypoint, peers: this.net.room ? this.net.mapPeers() : null, snow: this.winter.nearby(car.pos.x, car.pos.z) };
+    const extra = { events: race || this.fangen.on ? null : this.events.list, ais: race ? (race.rival ? [...race.ais, race.rival] : race.ais) : this.fangen.cars, waypoint: race ? null : this.waypoint, peers: this.net.room ? this.net.mapPeers() : null, snow: this.winter.nearby(car.pos.x, car.pos.z) };
     if (!race && this.nav) extra.navPts = this.nav.r.pts.slice(this.nav.idx, this.nav.idx + 500);
     if (race) {
       extra.route = { path: race.path, from: race.pS, len: Math.min(900, race.startS + race.total - race.pS + (race.path.closed ? 0 : 0)) };
@@ -2320,6 +2346,7 @@ class Game {
     const others = [];
     // vor dem Start stehen alle fest auf ihren Startplätzen – kein gegenseitiges Wegschieben
     if (race && race.started) for (const a of race.ais) if (a.model.visible) others.push({ o: a, ai: true });
+    for (const f of this.fangen.cars) others.push({ o: f, ai: true });
     for (const p of this.net.cars()) others.push({ o: p, ai: true, peer: true });
     if (this.traffic.active) for (const t of this.traffic.cars) if (t.road && t.model.visible) others.push({ o: t, ai: false });
     for (const { o, ai, peer } of others) {
@@ -2333,7 +2360,12 @@ class Game {
       if (hit) {
         st.contact = true;
         // Gegner mit echter Physik: beide werden geschoben, Schwung wird geteilt, seitliche Treffer drehen
-        if (o.veh) { pushPair(car, o.veh, hit, 0.5); continue; }
+        if (o.veh) {
+          const vn = Math.abs((car.vel.x - o.vx) * hit.nx + (car.vel.z - o.vz) * hit.nz);
+          pushPair(car, o.veh, hit, 0.5);
+          if (o.hunt) this.fangen.bump(o, vn);
+          continue;
+        }
         const vx = car.vel.x - o.vx, vz = car.vel.z - o.vz;
         const vn = vx * hit.nx + vz * hit.nz;
         const share = peer ? 0.5 : ai ? 0.6 : 1; // Mitspieler: jeder schiebt sich selbst die Hälfte weg
