@@ -178,6 +178,10 @@ export const EVENTS = [
   { id: 'r_wald_x', type: 'race', name: 'Waldmarathon', road: 'wald', laps: 5, at: 0.5, reward: 19000, fans: 1900, ai: 5, dirt: true },
   // Showcase: Duell gegen ein Kunstflugzeug, das über der Küstenstraße fliegt (kein KI-Feld)
   { id: 'x_flieger', type: 'race', show: 'plane', name: 'Showcase: Kunstflieger', road: 'kueste', sprint: true, at: 0.08, to: 0.5, reward: 26000, fans: 2600, ai: 0 },
+  // Verfolgungsjagd: Sterne nach durchgehaltenen Sekunden (120 = entkommen)
+  { id: 'f_stadt', type: 'chase', name: 'Nachtfalken: Altstadt', road: 'stadt', at: 0.52, stars: [40, 80, 120] },
+  { id: 'f_wald', type: 'chase', name: 'Nachtfalken: Wald', road: 'wald', at: 0.82, stars: [40, 80, 120] },
+  { id: 'f_kueste', type: 'chase', name: 'Nachtfalken: Ostküste', road: 'kueste', at: 0.25, stars: [40, 80, 120] },
   { id: 't_markt', type: 'trap', name: 'Blitzer Marktstraße', road: 'markt', at: 0.55, stars: [100, 130, 160] },
   { id: 't_stadt', type: 'trap', name: 'Blitzer Altstadt', road: 'stadt', at: 0.62, stars: [110, 140, 170] },
   { id: 't_berg', type: 'trap', name: 'Blitzer Bergpfad', road: 'berg', at: 0.72, stars: [90, 120, 150] },
@@ -216,6 +220,8 @@ export const HOUSES = {
 export const RADIO = ['Nova Pulse', 'Küstenwelle', 'Kiesel FM', 'Aus'];
 
 export const TIPS = [
+  'Verfolgungsjagd: Bleib in Bewegung! Enge Kurven und Abkürzungen hängen die Nachtfalken ab.',
+  'Im Mehrspieler-Raum könnt ihr auch Fangen spielen – dabei sind alle Autos gleich schnell.',
   'Handbremse in der Kurve = Drift. Drifts füllen das Nitro.',
   'Fahr knapp an anderen Autos vorbei: „Knapp vorbei“ gibt Skillpunkte.',
   'Zerstöre die 20 Festival-Plakate auf der Insel – jedes bringt Credits.',

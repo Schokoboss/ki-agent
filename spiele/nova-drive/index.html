@@ -88,6 +88,7 @@
   <div id="toasts"></div>
   <div id="banner"></div>
   <div id="countdown"></div>
+  <div id="tag" hidden><div id="tag-role"></div><div id="tag-time"></div><div id="tag-sub"></div><div id="tag-meter"><i id="tag-bar"></i></div></div>
   <div id="zone" hidden><div id="zone-name"></div><div id="zone-score">0</div><div id="zone-stars">☆☆☆</div></div>
   <div id="prompt" hidden>
     <div id="prompt-type"></div>
@@ -146,7 +147,7 @@
       <button id="t-install" class="btn" hidden>📲 Als App installieren</button>
     </div>
   </div>
-  <div class="foot">Offene Insel · 12 Rennen · 21 Autos · 6 Meisterschaften · Tempozonen · 6 Schanzen · Scheunenfunde · Mehrspieler</div>
+  <div class="foot">Offene Insel · 13 Rennen · 21 Autos · 6 Meisterschaften · Verfolgungsjagden · Scheunenfunde · Mehrspieler mit Fangen</div>
   <div class="pc-hint">🖥 PC-Modus · <kbd>Enter</kbd> Fahren · Tastatur, Maus, Gamepad &amp; Lenkrad · <kbd>H</kbd> Tastenhilfe</div>
 </section>
 
@@ -195,14 +196,25 @@
     <div id="mp-in" hidden>
       <div class="mp-code">Raum-Code <b id="mp-room">-----</b></div>
       <div class="row"><button id="mp-share" class="btn">🔗 Einladen</button><button id="mp-copy" class="btn">Code kopieren</button></div>
-      <button id="mp-drive" class="btn primary">Losfahren ▶</button>
+      <div class="row"><button id="mp-drive" class="btn primary">Losfahren ▶</button><button id="mp-tag" class="btn">✋ Fangen</button></div>
       <div id="mp-list"></div>
       <label class="mp-check"><input id="mp-ai" type="checkbox"> KI-Gegner in Rennen mitfahren lassen</label>
-      <p class="muted small">Startet jemand ein Rennen an einer Lichtsäule, fahren alle im Raum mit – egal wo sie gerade sind.</p>
+      <p class="muted small">Startet jemand ein Rennen an einer Lichtsäule, fahren alle im Raum mit – egal wo sie gerade sind. Beim Fangen ist einer dran und muss die anderen berühren: Nach 3 Minuten gewinnt, wer am kürzesten dran war. Alle Autos sind dabei gleich schnell.</p>
       <button id="mp-leave" class="btn ghost">Raum verlassen</button>
     </div>
     <div id="mp-msg" class="muted small"></div>
     <button class="btn" data-back>Zurück</button>
+  </div>
+</section>
+
+<!-- Fangen: Ergebnis -->
+<section id="fang" class="screen dim" hidden>
+  <div class="panel">
+    <h2 id="fang-title"></h2>
+    <p class="muted small">Fangen · wer am kürzesten dran war, gewinnt</p>
+    <div id="fang-table"></div>
+    <div id="fang-reward"></div>
+    <div class="row"><button id="fang-go" class="btn primary">Weiterfahren</button><button id="fang-again" class="btn">Nochmal</button></div>
   </div>
 </section>
 
@@ -259,7 +271,7 @@
 <section id="map" class="screen" hidden>
   <canvas id="map-canvas"></canvas>
   <div class="map-top"><button class="btn back" data-back>‹ Zurück</button><div id="map-posters"></div></div>
-  <div class="map-legend"><span style="--c:#7a6bff">🏁 Rennen</span><span style="--c:#ff9a1f">📷 Blitzer</span><span style="--c:#ff3d9a">〰 Drift</span><span style="--c:#ffd400">⚠ Schanze</span><span style="--c:#2ee6a6">⏱ Tempo</span><span style="--c:#e8f0ff">👁 Aussicht</span></div>
+  <div class="map-legend"><span style="--c:#7a6bff">🏁 Rennen</span><span style="--c:#ff9a1f">📷 Blitzer</span><span style="--c:#ff3d9a">〰 Drift</span><span style="--c:#ffd400">⚠ Schanze</span><span style="--c:#2ee6a6">⏱ Tempo</span><span style="--c:#ff2e4d">🦅 Jagd</span><span style="--c:#e8f0ff">👁 Aussicht</span></div>
   <div id="map-info" hidden>
     <span id="mi-type"></span>
     <div id="mi-name"></div>

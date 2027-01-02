@@ -142,8 +142,8 @@ export class HUD {
     const dot = (x, z, col, r) => { const [px, pz] = P(x, z); g.fillStyle = col; g.beginPath(); g.arc(px, pz, r / zoom, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5 / zoom; g.stroke(); };
     if (extra.events) for (const ev of extra.events) dot(ev.type === 'jump' ? ev.ax : ev.x, ev.type === 'jump' ? ev.az : ev.z, EVENT_COLORS[ev.type], ev.type === 'race' ? 6 : 4.5);
     if (extra.snow) for (const o of extra.snow) { dot(o.x, o.z, '#8fb4e6', 4.5); dot(o.x, o.z, '#ffffff', 3); }
-    if (extra.ais) for (const a of extra.ais) dot(a.pos.x, a.pos.z, '#ff9a1f', 4);
-    if (extra.peers) for (const a of extra.peers) dot(a.pos.x, a.pos.z, '#ff3d7f', 5.5);
+    if (extra.ais) for (const a of extra.ais) dot(a.pos.x, a.pos.z, a.col || '#ff9a1f', 4);
+    if (extra.peers) for (const a of extra.peers) dot(a.pos.x, a.pos.z, this.g.fangen.mp ? (a.id === this.g.fangen.mp.it ? '#ff2e4d' : '#36e27a') : '#ff3d7f', a.id === (this.g.fangen.mp || {}).it ? 7.5 : 5.5);
     if (extra.cp) dot(extra.cp.x, extra.cp.z, '#1fe0ff', 6);
     g.restore();
     // Wegpunkt-Pfeil am Rand
@@ -260,6 +260,11 @@ export class HUD {
     p.hidden = false;
     $('prompt-type').textContent = TYPE_NAMES[ev.type] + (ev.dirt ? ' · Schotter' : '');
     $('prompt-name').textContent = ev.name;
+    if (ev.type === 'chase') {
+      const b = this.g.save.best[ev.id]; p.dataset.id = ev.id;
+      $('prompt-info').textContent = 'Drei Verfolger · halte 120 Sekunden durch'; $('prompt-best').textContent = b ? `Rekord ${b} s` : 'Noch nicht versucht';
+      return;
+    }
     const len = ev.sprint ? (ev.to - ev.at) * ev.path.length : ev.laps * ev.path.length;
     $('prompt-info').textContent = `${ev.sprint ? 'Sprint' : ev.laps + ' Runden'} · ${(len / 1000).toFixed(1)} km · ${ev.show ? 'gegen den Kunstflieger' : ev.ai + ' Gegner'}`;
     const best = this.g.save.best[ev.id];

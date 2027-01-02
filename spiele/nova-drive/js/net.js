@@ -21,7 +21,7 @@ const rid = n => Array.from({ length: n }, () => ALPH[Math.floor(Math.random() *
 export const clock = () => performance.timeOrigin + performance.now();
 const MAX_AGE = 0.6; // so weit (s) wird eine Meldung höchstens vorausgerechnet
 // Protokoll-Stand: unterschiedliche Stände im selben Raum → Hinweis, beide neu zu laden
-export const NET_VERSION = 3;
+export const NET_VERSION = 4;
 
 // Entferntes Auto: Vorhersage aus dem letzten Stand (Position + Geschwindigkeit + Drehrate × Alter), Sprünge bei
 // neuen Meldungen werden nicht gezeigt, sondern in ~0,15 s weich ausgeglichen.
@@ -160,6 +160,7 @@ export class Net {
       re: r ? r.ev.id : null, ri: r && r.mp ? r.mp.seed : 0, rp: r ? +r.prog.toFixed(1) : 0, rf: r && r.finished ? +r.finishT.toFixed(3) : 0, rs: r && r.started ? 1 : 0,
       t: Math.round(clock()), gv: NET_VERSION,
     };
+    if (g.fangen && g.fangen.mp) st.tg = g.fangen.mp.seed; // spielt beim Fangen mit
     // Admin fliegt: Mitspieler zeigen das Flugzeug (mit Neigung und Schräglage) statt des Autos
     if (g.flight && g.flight.on) { st.pl = 1; st.pp = +g.flight.pitch.toFixed(3); st.pr = +g.flight.roll.toFixed(3); }
     // Rennleiter: Stand aller KI-Gegner (die anderen Geräte zeigen sie nur an)
@@ -181,6 +182,8 @@ export class Net {
     if (!this.client || !this.room) return;
     this.client.publish(this.topic('p/' + this.id), JSON.stringify(this.myState()), { qos: 0 });
   }
+  // Nachricht an alle im Raum (Fangen: Start, Antippen)
+  send(e) { if (this.client && this.room) this.client.publish(this.topic('ev'), JSON.stringify(e), { qos: 1 }); }
   // Rennstart an alle im Raum: gleiche Startaufstellung (ids sortiert) und gleiche KI (seed) auf allen Geräten
   sendRace(ev, wantAI) {
     if (!this.active) return null;
@@ -211,7 +214,7 @@ export class Net {
     const now = performance.now() / 1000, nowC = clock();
     const nm = String(s.n || 'Spieler').slice(0, 16);
     if (p.label && nm !== p.name) updateSprite(p.label, nm);
-    p.last = now; p.name = nm; p.drive = !!s.d; p.pl = !!s.pl; p.pp = s.pp || 0; p.prl = s.pr || 0;
+    p.last = now; p.name = nm; p.drive = !!s.d; p.tg = s.tg || 0; p.pl = !!s.pl; p.pp = s.pp || 0; p.prl = s.pr || 0;
     if ((s.gv || 1) !== NET_VERSION && !p.warned) { p.warned = true; this.emit('version', p); }
     // grobe Uhr-Schätzung aus den Meldungen selbst (bis der Ping-Abgleich da ist): kleinste Laufzeit gewinnt
     if (typeof s.t === 'number') { p.roughs.push(s.t - nowC); if (p.roughs.length > 30) p.roughs.shift(); p.rough = Math.max(...p.roughs); }

@@ -10,10 +10,10 @@ import { buildCar, disposeCar } from './carmodel.js';
 import { clock, Remote } from './net.js';
 import { clone as cloneModel } from './models.js';
 
-const ICONS = { race: '🏁', trap: '📷', drift: '〰', jump: '⚠', speed: '⏱' };
+const ICONS = { race: '🏁', trap: '📷', drift: '〰', jump: '⚠', speed: '⏱', chase: '🦅' };
 const P = {};
 const smooth01 = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
-export const TYPE_NAMES = { race: 'Rennen', trap: 'Blitzer', drift: 'Driftzone', jump: 'Sprungschanze', speed: 'Tempozone' };
+export const TYPE_NAMES = { race: 'Rennen', trap: 'Blitzer', drift: 'Driftzone', jump: 'Sprungschanze', speed: 'Tempozone', chase: 'Verfolgungsjagd' };
 const AI_NAMES = ['Mila', 'Jonas', 'Aylin', 'Ben', 'Sofia', 'Luca', 'Emre', 'Lea', 'Noah', 'Hanna', 'Finn', 'Yara'];
 
 // ---------------------------------------------------------------- Skill-Kette
@@ -235,10 +235,11 @@ export class Events {
   update(dt) {
     const g = this.g, car = g.car;
     if (this.race) { this.updateRace(dt); return; }
+    if (g.fangen && g.fangen.on) return; // Fangen/Verfolgungsjagd: keine anderen Events
     // nächstes Event für den Hinweis
     let best = null, bd = 1e9;
     for (const ev of this.list) {
-      if (ev.type !== 'race') continue;
+      if (ev.type !== 'race' && ev.type !== 'chase') continue;
       const d = Math.hypot(car.pos.x - ev.x, car.pos.z - ev.z);
       if (d < bd) { bd = d; best = ev; }
     }
@@ -395,6 +396,7 @@ export class Events {
   // opts.mp: Mehrspieler-Start {ai, ids, seed} – vom Mitspieler empfangen oder hier erzeugt und an den Raum gesendet
   startRace(ev, ghost = null, opts = {}) {
     const g = this.g, W = g.world;
+    if (g.fangen && g.fangen.on) g.fangen.stop();
     this.cancelSide();
     let mp = opts.mp || null;
     const champ = opts.champ || null; // Meisterschaft: feste Gegner (Name/Auto) über alle Rennen der Serie
